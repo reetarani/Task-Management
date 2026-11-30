@@ -1,16 +1,30 @@
+
 const express = require("express");
 const router = express.Router();
 
 const {
     createTask,
     getTasks,
-    getTaskById
+    getTaskById,
+    updateTask,
+    replaceTask
 } = require("../controllers/taskController");
 
 const { protect } = require("../middleware/authMiddleware");
 
+// Create task
 router.post("/", protect, createTask);
+
+// Get all tasks
 router.get("/", protect, getTasks);
+
+// Get single task
 router.get("/:id", protect, getTaskById);
+
+// Update task
+router.patch("/:id", protect, updateTask);
+
+// Replace task
+router.put("/:id", protect, replaceTask);
 
 module.exports = router;

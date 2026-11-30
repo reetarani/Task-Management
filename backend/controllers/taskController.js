@@ -180,8 +180,294 @@ const getTaskById = async (req, res) => {
         });
     }
 };
+
+
+// Update task
+const updateTask = async (req, res) => {
+    try {
+        const {
+            title,
+            description,
+            status,
+            priority,
+            dueDate
+        } = req.body;
+
+        // Check whether at least one field is provided
+        const allowedFields = [
+            "title",
+            "description",
+            "status",
+            "priority",
+            "dueDate"
+        ];
+
+        const providedFields = Object.keys(req.body);
+
+        if (
+            providedFields.length === 0 ||
+            providedFields.some(field => !allowedFields.includes(field))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or missing update fields"
+            });
+        }
+
+        // Validate title
+        if (title !== undefined) {
+            if (typeof title !== "string" || !title.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Title cannot be empty"
+                });
+            }
+
+            if (title.trim().length > 100) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Title cannot exceed 100 characters"
+                });
+            }
+        }
+
+        // Validate description
+        if (description !== undefined) {
+            if (
+                typeof description !== "string" ||
+                description.length > 1000
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid description"
+                });
+            }
+        }
+
+        // Validate status
+        if (status !== undefined) {
+            const allowedStatus = [
+                "todo",
+                "in-progress",
+                "completed"
+            ];
+
+            if (!allowedStatus.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid task status"
+                });
+            }
+        }
+
+        // Validate priority
+        if (priority !== undefined) {
+            const allowedPriority = ["low", "medium", "high"];
+
+            if (!allowedPriority.includes(priority)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid task priority"
+                });
+            }
+        }
+
+        // Validate due date
+        let parsedDueDate;
+
+        if (dueDate !== undefined) {
+            if (dueDate === null || dueDate === "") {
+                parsedDueDate = null;
+            } else {
+                if (
+                    typeof dueDate !== "string" ||
+                    Number.isNaN(Date.parse(dueDate))
+                ) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid due date"
+                    });
+                }
+
+                parsedDueDate = new Date(dueDate);
+            }
+        }
+
+        // Prepare only the supplied fields
+        const updates = {};
+
+        if (title !== undefined) {
+            updates.title = title.trim();
+        }
+
+        if (description !== undefined) {
+            updates.description = description.trim();
+        }
+
+        if (status !== undefined) {
+            updates.status = status;
+        }
+
+        if (priority !== undefined) {
+            updates.priority = priority;
+        }
+
+        if (dueDate !== undefined) {
+            updates.dueDate = parsedDueDate;
+        }
+
+        // Update only the logged-in user's task
+        const task = await Task.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                user: req.user.id
+            },
+            {
+                $set: updates
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!task) {
+            return res.status(404).json({
+                success: false,
+                message: "Task not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Task updated successfully",
+            task
+        });
+
+    } catch (error) {
+        if (error.name === "CastError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task ID or field value"
+            });
+        }
+
+        console.error("Update task error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+// Using PUT
+const replaceTask = async (req, res) => {
+    try {
+        const {
+            title,
+            description,
+            status,
+            priority,
+            dueDate
+        } = req.body;
+
+        if (
+            typeof title !== "string" ||
+            !title.trim() ||
+            title.trim().length > 100
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid title is required"
+            });
+        }
+
+        if (
+            typeof description !== "string" ||
+            description.length > 1000
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid description is required"
+            });
+        }
+
+        if (!["todo", "in-progress", "completed"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task status"
+            });
+        }
+
+        if (!["low", "medium", "high"].includes(priority)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task priority"
+            });
+        }
+
+        let parsedDueDate = null;
+
+        if (dueDate !== null && dueDate !== "") {
+            if (
+                typeof dueDate !== "string" ||
+                Number.isNaN(Date.parse(dueDate))
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid due date"
+                });
+            }
+
+            parsedDueDate = new Date(dueDate);
+        }
+
+        const task = await Task.findOneAndReplace(
+            {
+                _id: req.params.id,
+                user: req.user.id
+            },
+            {
+                title: title.trim(),
+                description: description.trim(),
+                status,
+                priority,
+                dueDate: parsedDueDate,
+                user: req.user.id
+            },
+            {
+                new: true
+            }
+        );
+
+        if (!task) {
+            return res.status(404).json({
+                success: false,
+                message: "Task not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Task replaced successfully",
+            task
+        });
+
+    } catch (error) {
+        console.error("Replace task error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
 module.exports = {
     createTask,
     getTasks,
-    getTaskById
+    getTaskById,
+    updateTask,
+    replaceTask
 };
