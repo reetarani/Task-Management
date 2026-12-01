@@ -463,11 +463,146 @@ const replaceTask = async (req, res) => {
         });
     }
 };
+// Delete task
+const deleteTask = async (req, res) => {
+    try {
+        const task = await Task.findOneAndDelete({
+            _id: req.params.id,
+            user: req.user.id
+        });
+
+        if (!task) {
+            return res.status(404).json({
+                success: false,
+                message: "Task not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Task deleted successfully"
+        });
+
+    } catch (error) {
+        if (error.name === "CastError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task ID"
+            });
+        }
+
+        console.error("Delete task error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+const searchTasks = async (req, res) => {
+    try {
+        const { search } = req.query;
+
+        if (!search || typeof search !== "string" || !search.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Search keyword is required"
+            });
+        }
+
+        const tasks = await Task.find({
+            user: req.user.id,
+            title: {
+                $regex: search.trim(),
+                $options: "i"
+            }
+        }).sort({ createdAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            count: tasks.length,
+            tasks
+        });
+
+    } catch (error) {
+        console.error("Search tasks error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+const filterTasks = async (req, res) => {
+    try {
+        const { status, priority } = req.query;
+
+        const allowedStatus = [
+            "todo",
+            "in-progress",
+            "completed"
+        ];
+
+        const allowedPriority = [
+            "low",
+            "medium",
+            "high"
+        ];
+
+        if (status && !allowedStatus.includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task status"
+            });
+        }
+
+        if (priority && !allowedPriority.includes(priority)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid task priority"
+            });
+        }
+
+        const filter = {
+            user: req.user.id
+        };
+
+        if (status) {
+            filter.status = status;
+        }
+
+        if (priority) {
+            filter.priority = priority;
+        }
+
+        const tasks = await Task.find(filter)
+            .sort({ createdAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            count: tasks.length,
+            tasks
+        });
+
+    } catch (error) {
+        console.error("Filter tasks error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
 
 module.exports = {
     createTask,
     getTasks,
     getTaskById,
     updateTask,
-    replaceTask
+    replaceTask,
+    deleteTask,
+    searchTasks,
+    filterTasks
 };

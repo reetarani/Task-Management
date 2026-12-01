@@ -7,7 +7,10 @@ const {
     getTasks,
     getTaskById,
     updateTask,
-    replaceTask
+    replaceTask,
+    deleteTask,
+    searchTasks,
+    filterTasks,
 } = require("../controllers/taskController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -17,6 +20,10 @@ router.post("/", protect, createTask);
 
 // Get all tasks
 router.get("/", protect, getTasks);
+// Search tasks
+router.get("/search", protect, searchTasks);
+// Filter tasks
+router.get("/filter", protect, filterTasks);
 
 // Get single task
 router.get("/:id", protect, getTaskById);
@@ -26,5 +33,8 @@ router.patch("/:id", protect, updateTask);
 
 // Replace task
 router.put("/:id", protect, replaceTask);
+// Delete task
+router.delete("/:id", protect, deleteTask);
+
 
 module.exports = router;
