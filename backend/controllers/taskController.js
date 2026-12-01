@@ -124,27 +124,150 @@ const createTask = async (req, res) => {
     }
 };
 // Get all tasks of logged-in user
+
+
 const getTasks = async (req, res) => {
-    try {
-        const tasks = await Task.find({
-            user: req.user.id
-        }).sort({ createdAt: -1 });
+  try {
+    const {
+      search,
+      status,
+      priority,
+      sortBy = "createdAt",
+      order = "desc",
+      page = 1,
+      limit = 5
+    } = req.query;
 
-        return res.status(200).json({
-            success: true,
-            count: tasks.length,
-            tasks
-        });
+    // 1. Validate status and priority
+    const allowedStatus = ["todo", "in-progress", "completed"];
+    const allowedPriority = ["low", "medium", "high"];
 
-    } catch (error) {
-        console.error("Get tasks error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error"
-        });
+    if (status && !allowedStatus.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task status"
+      });
     }
+
+    if (priority && !allowedPriority.includes(priority)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task priority"
+      });
+    }
+
+    // 2. Validate search
+    if (
+      search !== undefined &&
+      (typeof search !== "string" || !search.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid search keyword"
+      });
+    }
+
+    // 3. Validate sorting
+    const allowedSortFields = [
+      "createdAt",
+      "title",
+      "priority",
+      "status",
+      "dueDate"
+    ];
+
+    if (!allowedSortFields.includes(sortBy)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sorting field"
+      });
+    }
+
+    if (!["asc", "desc"].includes(order)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sorting order"
+      });
+    }
+
+    // 4. Validate pagination
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+
+    if (
+      !Number.isInteger(pageNumber) ||
+      !Number.isInteger(limitNumber) ||
+      pageNumber < 1 ||
+      limitNumber < 1 ||
+      limitNumber > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page or limit"
+      });
+    }
+
+    // 5. Build MongoDB filter
+    const filter = {
+      user: req.user.id
+    };
+
+    if (search) {
+      const safeSearch = search.trim().replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
+      filter.title = {
+        $regex: safeSearch,
+        $options: "i"
+      };
+    }
+
+    if (status) {
+      filter.status = status;
+    }
+
+    if (priority) {
+      filter.priority = priority;
+    }
+
+    // 6. Sorting and pagination
+    const skip = (pageNumber - 1) * limitNumber;
+    const sortOrder = order === "asc" ? 1 : -1;
+
+    // 7. Fetch tasks and count matching records
+    const [tasks, totalTasks] = await Promise.all([
+      Task.find(filter)
+        .sort({ [sortBy]: sortOrder })
+        .skip(skip)
+        .limit(limitNumber),
+
+      Task.countDocuments(filter)
+    ]);
+
+    // 8. Send response
+    return res.status(200).json({
+      success: true,
+      currentPage: pageNumber,
+      totalPages: Math.ceil(totalTasks / limitNumber),
+      totalTasks,
+      tasksPerPage: limitNumber,
+      count: tasks.length,
+      tasks
+    });
+
+  } catch (error) {
+    console.error("Get tasks error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
 };
+
+
 
 // Get single task
 const getTaskById = async (req, res) => {
