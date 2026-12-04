@@ -1,4 +1,4 @@
-
+process.env.JWT_SECRET = "test-jwt-secret";
 const mongoose = require("mongoose");
 const os = require("os");
 const { MongoMemoryServer } = require("mongodb-memory-server");

@@ -1,6 +1,5 @@
 process.env.JWT_SECRET = "test-jwt-secret";
 const request = require("supertest");
-const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
@@ -60,7 +59,7 @@ describe("Task Ownership Authorization", () => {
     test("User A should access their own task", async () => {
         const response = await request(app)
             .get(`/api/tasks/${taskA._id}`)
-            .set("Authorization", `Bearer ${tokenA}`);
+            .set("Cookie", `token=${tokenA}`);
 
         expect(response.statusCode).toBe(200);
         expect(response.body.success).toBe(true);
@@ -70,7 +69,7 @@ describe("Task Ownership Authorization", () => {
     test("User B should not access User A's task", async () => {
         const response = await request(app)
             .get(`/api/tasks/${taskA._id}`)
-            .set("Authorization", `Bearer ${tokenB}`);
+            .set("Cookie", `token=${tokenB}`);
 
         expect(response.statusCode).toBe(404);
         expect(response.body.success).toBe(false);
@@ -80,7 +79,7 @@ describe("Task Ownership Authorization", () => {
     test("User cannot create a task for another user", async () => {
     const response = await request(app)
         .post("/api/tasks")
-        .set("Authorization", `Bearer ${tokenA}`)
+        .set("Cookie", `token=${tokenA}`)
         .send({
             title: "Security Test Task",
             description: "Testing task ownership",
@@ -97,7 +96,7 @@ describe("Task Ownership Authorization", () => {
 test("User B should not update User A's task", async () => {
     const response = await request(app)
         .patch(`/api/tasks/${taskA._id}`)
-        .set("Authorization", `Bearer ${tokenB}`)
+        .set("Cookie", `token=${tokenB}`)
         .send({
             title: "Hacked Task Title"
         });
@@ -114,7 +113,7 @@ test("User B should not update User A's task", async () => {
 test("User B should not delete User A's task", async () => {
     const response = await request(app)
         .delete(`/api/tasks/${taskA._id}`)
-        .set("Authorization", `Bearer ${tokenB}`);
+        .set("Cookie", `token=${tokenB}`);
 
     expect(response.statusCode).toBe(404);
     expect(response.body.success).toBe(false);
@@ -129,7 +128,7 @@ test("User B should not delete User A's task", async () => {
 test("Should reject an invalid JWT token", async () => {
     const response = await request(app)
         .get(`/api/tasks/${taskA._id}`)
-        .set("Authorization", "Bearer invalid.token.value");
+        .set("Cookie", "token=invalid.token.value");
 
     expect(response.statusCode).toBe(401);
     expect(response.body.success).toBe(false);
@@ -149,7 +148,7 @@ test("Should reject an expired JWT token", async () => {
 
     const response = await request(app)
         .get(`/api/tasks/${taskA._id}`)
-        .set("Authorization", `Bearer ${expiredToken}`);
+        .set("Cookie", `token=${expiredToken}`);
 
     expect(response.statusCode).toBe(401);
     expect(response.body.success).toBe(false);
@@ -158,7 +157,7 @@ test("Should reject an expired JWT token", async () => {
 test("Should reject task creation without a title", async () => {
     const response = await request(app)
         .post("/api/tasks")
-        .set("Authorization", `Bearer ${tokenA}`)
+        .set("Cookie", `token=${tokenA}`)
         .send({
             description: "Task without title"
         });
@@ -169,7 +168,7 @@ test("Should reject task creation without a title", async () => {
 test("Should reject task creation with invalid status", async () => {
     const response = await request(app)
         .post("/api/tasks")
-        .set("Authorization", `Bearer ${tokenA}`)
+        .set("Cookie", `token=${tokenA}`)
         .send({
             title: "Invalid Status Task",
             status: "pending"
@@ -181,7 +180,7 @@ test("Should reject task creation with invalid status", async () => {
 test("Should reject task creation with invalid priority", async () => {
     const response = await request(app)
         .post("/api/tasks")
-        .set("Authorization", `Bearer ${tokenA}`)
+        .set("Cookie", `token=${tokenA}`)
         .send({
             title: "Invalid Priority Task",
             priority: "urgent"
@@ -193,7 +192,7 @@ test("Should reject task creation with invalid priority", async () => {
 test("Should reject an invalid task ID", async () => {
     const response = await request(app)
         .get("/api/tasks/invalid-id")
-        .set("Authorization", `Bearer ${tokenA}`);
+        .set("Cookie", `token=${tokenA}`);
 
     expect(response.statusCode).toBe(400);
     expect(response.body.success).toBe(false);

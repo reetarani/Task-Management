@@ -170,11 +170,19 @@ const loginUser = async (req, res) => {
             }
         );
 
-        // 6. Return login response
+       // 6. Store JWT in an HttpOnly cookie
+        res.cookie("token", token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+            maxAge: 24 * 60 * 60 * 1000
+        });
+
+        // 7. Return login response without exposing JWT
         return res.status(200).json({
             success: true,
             message: "Login successful",
-            token,
             user: {
                 id: user._id,
                 name: user.name,
@@ -194,11 +202,27 @@ const loginUser = async (req, res) => {
     }
 };
 
+// ==============================
+// Logout User
+// ==============================
+const logoutUser = (req, res) => {
+    res.clearCookie("token", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/"
+    });
 
+    return res.status(200).json({
+        success: true,
+        message: "Logout successful"
+    });
+};
 // ==============================
 // Export Controllers
 // ==============================
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    logoutUser
 };

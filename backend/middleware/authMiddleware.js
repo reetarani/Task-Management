@@ -1,29 +1,29 @@
+
 const jwt = require("jsonwebtoken");
 
 const protect = (req, res, next) => {
     try {
-        const authHeader = req.headers.authorization;
+        // 1. Read JWT from HttpOnly cookie
+        const token = req.cookies?.token;
 
-        // Check Authorization header
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        // 2. Check whether cookie exists
+        if (!token) {
             return res.status(401).json({
                 success: false,
                 message: "Not authorized, token missing"
             });
         }
 
-        // Extract token
-        const token = authHeader.split(" ")[1];
-
-        // Verify JWT
+        // 3. Verify JWT
         const decoded = jwt.verify(
             token,
             process.env.JWT_SECRET
         );
 
-        // Attach authenticated user
+        // 4. Attach authenticated user
         req.user = decoded;
 
+        // 5. Continue to the protected route
         next();
 
     } catch (error) {
