@@ -6,9 +6,9 @@ import {
   CheckCircle,
   Clock,
   Settings,
+  Trash2,
   X
 } from "lucide-react";
-
 const menuItems = [
   {
     name: "Dashboard",
@@ -19,6 +19,11 @@ const menuItems = [
     name: "All Tasks",
     path: "/tasks",
     icon: ListTodo
+  },
+  {
+    name: "Trash",
+    path: "/trash",
+    icon: Trash2
   },
   {
     name: "Completed",
