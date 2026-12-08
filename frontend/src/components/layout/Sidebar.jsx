@@ -39,6 +39,11 @@ const menuItems = [
     name: "Settings",
     path: "/settings",
     icon: Settings
+  },
+  {
+    name: "Task Board",
+    path: "/kanban",
+    icon: LayoutDashboard
   }
 ];
 

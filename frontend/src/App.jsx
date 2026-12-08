@@ -8,6 +8,7 @@ import DashboardLayout from "./components/layout/DashboardLayout";
 import Dashboard from "./pages/Dashboard";
 import Tasks from "./pages/Tasks";
 import Trash from "./pages/Trash";
+import KanbanBoard from "./pages/KanbanBoard";
 
 function App() {
     return (
@@ -25,6 +26,7 @@ function App() {
                         <Route path="/dashboard" element={<Dashboard />} />
                         <Route path="/tasks" element={<Tasks />} />
                         <Route path="/trash" element={<Trash />} />
+                        <Route path="/kanban" element={<KanbanBoard />} />
                     </Route>
                 </Route>
             </Routes>

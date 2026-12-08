@@ -47,7 +47,11 @@ const taskSchema = new mongoose.Schema(
         deletedAt: {
             type: Date,
             default: null
-        }
+        },
+        position: {
+        type: Number,
+        default: 0
+        },
     },
     {
         timestamps: true

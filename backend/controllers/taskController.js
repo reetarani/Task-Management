@@ -11,7 +11,8 @@ const createTask = async (req, res) => {
             description,
             status,
             priority,
-            dueDate
+            dueDate,
+            position
         } = req.body;
 
         // 1. Validate title
@@ -308,6 +309,10 @@ const getTaskById = async (req, res) => {
 
 
 // Update task
+
+// ==================================
+// Update Task (PATCH)
+// ==================================
 const updateTask = async (req, res) => {
     try {
         const {
@@ -315,16 +320,18 @@ const updateTask = async (req, res) => {
             description,
             status,
             priority,
-            dueDate
+            dueDate,
+            position
         } = req.body;
 
-        // Check whether at least one field is provided
+        // 1. Check whether at least one valid field is provided
         const allowedFields = [
             "title",
             "description",
             "status",
             "priority",
-            "dueDate"
+            "dueDate",
+            "position"
         ];
 
         const providedFields = Object.keys(req.body);
@@ -339,7 +346,7 @@ const updateTask = async (req, res) => {
             });
         }
 
-        // Validate title
+        // 2. Validate title
         if (title !== undefined) {
             if (typeof title !== "string" || !title.trim()) {
                 return res.status(400).json({
@@ -356,7 +363,7 @@ const updateTask = async (req, res) => {
             }
         }
 
-        // Validate description
+        // 3. Validate description
         if (description !== undefined) {
             if (
                 typeof description !== "string" ||
@@ -369,7 +376,7 @@ const updateTask = async (req, res) => {
             }
         }
 
-        // Validate status
+        // 4. Validate status
         if (status !== undefined) {
             const allowedStatus = [
                 "todo",
@@ -385,9 +392,13 @@ const updateTask = async (req, res) => {
             }
         }
 
-        // Validate priority
+        // 5. Validate priority
         if (priority !== undefined) {
-            const allowedPriority = ["low", "medium", "high"];
+            const allowedPriority = [
+                "low",
+                "medium",
+                "high"
+            ];
 
             if (!allowedPriority.includes(priority)) {
                 return res.status(400).json({
@@ -397,7 +408,20 @@ const updateTask = async (req, res) => {
             }
         }
 
-        // Validate due date
+        // 6. Validate position
+        if (position !== undefined) {
+            if (
+                !Number.isInteger(position) ||
+                position < 0
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid task position"
+                });
+            }
+        }
+
+        // 7. Validate due date
         let parsedDueDate;
 
         if (dueDate !== undefined) {
@@ -418,7 +442,7 @@ const updateTask = async (req, res) => {
             }
         }
 
-        // Prepare only the supplied fields
+        // 8. Prepare update object
         const updates = {};
 
         if (title !== undefined) {
@@ -441,10 +465,14 @@ const updateTask = async (req, res) => {
             updates.dueDate = parsedDueDate;
         }
 
-        // Update only the logged-in user's task
+        if (position !== undefined) {
+            updates.position = position;
+        }
+
+        // 9. Update only the logged-in user's active task
         const task = await Task.findOneAndUpdate(
             {
-               _id: req.params.id,
+                _id: req.params.id,
                 user: req.user.id,
                 isDeleted: false
             },
@@ -457,6 +485,7 @@ const updateTask = async (req, res) => {
             }
         );
 
+        // 10. Check whether task exists
         if (!task) {
             return res.status(404).json({
                 success: false,
@@ -464,6 +493,7 @@ const updateTask = async (req, res) => {
             });
         }
 
+        // 11. Return updated task
         return res.status(200).json({
             success: true,
             message: "Task updated successfully",
@@ -471,6 +501,8 @@ const updateTask = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Update task error:", error);
+
         if (error.name === "CastError") {
             return res.status(400).json({
                 success: false,
@@ -478,14 +510,13 @@ const updateTask = async (req, res) => {
             });
         }
 
-        console.error("Update task error:", error.message);
-
         return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
     }
 };
+
 
 // Using PUT
 const replaceTask = async (req, res) => {
@@ -495,7 +526,8 @@ const replaceTask = async (req, res) => {
             description,
             status,
             priority,
-            dueDate
+            dueDate,
+            position
         } = req.body;
 
         if (
