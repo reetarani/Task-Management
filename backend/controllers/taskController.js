@@ -209,7 +209,8 @@ const getTasks = async (req, res) => {
 
     // 5. Build MongoDB filter
     const filter = {
-      user: req.user.id
+    user: req.user.id,
+    isDeleted: false
     };
 
     if (search) {
@@ -273,8 +274,9 @@ const getTasks = async (req, res) => {
 const getTaskById = async (req, res) => {
     try {
         const task = await Task.findOne({
-            _id: req.params.id,
-            user: req.user.id
+        _id: req.params.id,
+        user: req.user.id,
+        isDeleted: false
         });
 
         if (!task) {
@@ -442,8 +444,9 @@ const updateTask = async (req, res) => {
         // Update only the logged-in user's task
         const task = await Task.findOneAndUpdate(
             {
-                _id: req.params.id,
-                user: req.user.id
+               _id: req.params.id,
+                user: req.user.id,
+                isDeleted: false
             },
             {
                 $set: updates
@@ -549,7 +552,8 @@ const replaceTask = async (req, res) => {
         const task = await Task.findOneAndReplace(
             {
                 _id: req.params.id,
-                user: req.user.id
+                user: req.user.id,
+                isDeleted: false
             },
             {
                 title: title.trim(),
@@ -588,41 +592,39 @@ const replaceTask = async (req, res) => {
 };
 // Delete task
 const deleteTask = async (req, res) => {
-    try {
-        const task = await Task.findOneAndDelete({
-            _id: req.params.id,
-            user: req.user.id
-        });
+  try {
+    const task = await Task.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        user: req.user.id,
+        isDeleted: false
+      },
+      {
+        isDeleted: true,
+        deletedAt: new Date()
+      },
+      { new: true }
+    );
 
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                message: "Task not found"
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Task deleted successfully"
-        });
-
-    } catch (error) {
-        if (error.name === "CastError") {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid task ID"
-            });
-        }
-
-        console.error("Delete task error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error"
-        });
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found"
+      });
     }
-};
 
+    return res.status(200).json({
+      success: true,
+      message: "Task moved to trash"
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
+};
 const searchTasks = async (req, res) => {
     try {
         const { search } = req.query;
@@ -635,11 +637,12 @@ const searchTasks = async (req, res) => {
         }
 
         const tasks = await Task.find({
-            user: req.user.id,
-            title: {
-                $regex: search.trim(),
-                $options: "i"
-            }
+        user: req.user.id,
+        isDeleted: false,
+        title: {
+            $regex: search.trim(),
+            $options: "i"
+        }
         }).sort({ createdAt: -1 });
 
         return res.status(200).json({
@@ -689,7 +692,8 @@ const filterTasks = async (req, res) => {
         }
 
         const filter = {
-            user: req.user.id
+        user: req.user.id,
+        isDeleted: false
         };
 
         if (status) {
@@ -719,6 +723,110 @@ const filterTasks = async (req, res) => {
     }
 };
 
+// ==================================
+// Get deleted tasks (Trash)
+// ==================================
+const getTrashTasks = async (req, res) => {
+  try {
+    const tasks = await Task.find({
+      user: req.user.id,
+      isDeleted: true
+    }).sort({ deletedAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: tasks.length,
+      tasks
+    });
+  } catch (error) {
+    console.error("Get trash tasks error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
+};
+
+
+// ==================================
+// Restore deleted task
+// ==================================
+const restoreTask = async (req, res) => {
+  try {
+    const task = await Task.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        user: req.user.id,
+        isDeleted: true
+      },
+      {
+        $set: {
+          isDeleted: false,
+          deletedAt: null
+        }
+      },
+      {
+        new: true,
+        runValidators: true
+      }
+    );
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Deleted task not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Task restored successfully",
+      task
+    });
+  } catch (error) {
+    console.error("Restore task error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
+};
+
+
+// ==================================
+// Permanently delete task
+// ==================================
+const permanentlyDeleteTask = async (req, res) => {
+  try {
+    const task = await Task.findOneAndDelete({
+      _id: req.params.id,
+      user: req.user.id,
+      isDeleted: true
+    });
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Deleted task not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Task permanently deleted"
+    });
+  } catch (error) {
+    console.error("Permanent delete error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
+};
+
 module.exports = {
     createTask,
     getTasks,
@@ -727,5 +835,8 @@ module.exports = {
     replaceTask,
     deleteTask,
     searchTasks,
-    filterTasks
+    filterTasks,
+    getTrashTasks,
+    restoreTask,
+    permanentlyDeleteTask
 };

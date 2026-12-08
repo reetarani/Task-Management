@@ -11,6 +11,9 @@ const {
     deleteTask,
     searchTasks,
     filterTasks,
+    getTrashTasks,
+    restoreTask,
+    permanentlyDeleteTask
 } = require("../controllers/taskController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -24,7 +27,12 @@ router.get("/", protect, getTasks);
 router.get("/search", protect, searchTasks);
 // Filter tasks
 router.get("/filter", protect, filterTasks);
+// Trash routes
+router.get("/trash", protect, getTrashTasks);
 
+router.patch("/:id/restore", protect, restoreTask);
+
+router.delete("/:id/permanent", protect, permanentlyDeleteTask);
 // Get single task
 router.get("/:id", protect, getTaskById);
 

@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import api from "../services/api";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import Button from "../components/common/Button";
 import Input from "../components/common/Input";
 import Card from "../components/common/Card";
@@ -17,6 +17,8 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
   // Handle input changes
   const handleChange = (e) => {
@@ -29,7 +31,7 @@ function Login() {
   };
 
   // Handle login submission
- const handleSubmit = async (e) => {
+const handleSubmit = async (e) => {
   e.preventDefault();
 
   try {
@@ -37,9 +39,11 @@ function Login() {
     setError("");
     setSuccess("");
 
-    const response = await api.post("/auth/login", formData);
+    const response = await login(formData);
 
-    setSuccess(response.data.message);
+    setSuccess(response.message);
+
+    navigate("/dashboard", { replace: true });
 
   } catch (err) {
     setError(
