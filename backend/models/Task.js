@@ -52,12 +52,30 @@ const taskSchema = new mongoose.Schema(
         type: Number,
         default: 0
         },
+        team: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Team",
+        default: null
+        },
+
+        createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User"
+        },
+
+        assignedTo: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User"
+        }],
     },
     {
         timestamps: true
     }
 );
-
+taskSchema.index({ user: 1, isDeleted: 1 });
+taskSchema.index({ team: 1, isDeleted: 1 });
+taskSchema.index({ assignedTo: 1, status: 1 });
+taskSchema.index({ team: 1, position: 1 });
 const Task = mongoose.model("Task", taskSchema);
 
 module.exports = Task;
