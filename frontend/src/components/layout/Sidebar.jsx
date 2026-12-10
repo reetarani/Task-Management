@@ -7,7 +7,8 @@ import {
   Clock,
   Settings,
   Trash2,
-  X
+  X,
+  Users
 } from "lucide-react";
 const menuItems = [
   {
@@ -44,6 +45,11 @@ const menuItems = [
     name: "Task Board",
     path: "/kanban",
     icon: LayoutDashboard
+  },
+  {
+    name: "Teams",
+    path: "/teams",
+    icon: Users
   }
 ];
 

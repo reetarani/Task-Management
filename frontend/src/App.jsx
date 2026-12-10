@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard";
 import Tasks from "./pages/Tasks";
 import Trash from "./pages/Trash";
 import KanbanBoard from "./pages/KanbanBoard";
+import Teams from "./pages/Teams";
 
 function App() {
     return (
@@ -27,6 +28,7 @@ function App() {
                         <Route path="/tasks" element={<Tasks />} />
                         <Route path="/trash" element={<Trash />} />
                         <Route path="/kanban" element={<KanbanBoard />} />
+                        <Route path="/teams" element={<Teams />} />
                     </Route>
                 </Route>
             </Routes>
