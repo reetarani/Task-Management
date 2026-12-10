@@ -7,7 +7,8 @@ const {
   getMyTeams,
   inviteTeamMember,
   getTeamMembers,
-  acceptTeamInvitation
+  acceptTeamInvitation,
+  getPendingInvitations
 } = require("../controllers/teamController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -23,6 +24,12 @@ router.post("/:id/members", protect, inviteTeamMember);
 
 // Get team members
 router.get("/:id/members", protect, getTeamMembers);
+
+router.get(
+  "/invitations/pending",
+  protect,
+  getPendingInvitations
+);
 
 router.get("/test", (req, res) => {
   res.json({

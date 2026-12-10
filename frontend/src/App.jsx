@@ -10,7 +10,8 @@ import Tasks from "./pages/Tasks";
 import Trash from "./pages/Trash";
 import KanbanBoard from "./pages/KanbanBoard";
 import Teams from "./pages/Teams";
-
+import TeamDetails from "./pages/TeamDetails";
+import PendingInvitations from "./pages/PendingInvitations";
 function App() {
     return (
         <BrowserRouter>
@@ -26,9 +27,11 @@ function App() {
                     <Route element={<DashboardLayout />}>
                         <Route path="/dashboard" element={<Dashboard />} />
                         <Route path="/tasks" element={<Tasks />} />
+                        <Route path="/tasks/pending" element={<PendingInvitations />} />
                         <Route path="/trash" element={<Trash />} />
                         <Route path="/kanban" element={<KanbanBoard />} />
                         <Route path="/teams" element={<Teams />} />
+                        <Route path="/teams/:id" element={<TeamDetails />} />
                     </Route>
                 </Route>
             </Routes>

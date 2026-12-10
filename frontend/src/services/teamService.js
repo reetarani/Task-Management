@@ -34,3 +34,8 @@ export const acceptTeamInvitation = async (teamId) => {
   );
   return response.data;
 };
+// Get pending invitations for logged-in user
+export const getPendingInvitations = async () => {
+  const response = await api.get("/teams/invitations/pending");
+  return response.data;
+};

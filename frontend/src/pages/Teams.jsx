@@ -10,6 +10,7 @@ import Input from "../components/common/Input";
 import Card from "../components/common/Card";
 import Loader from "../components/common/Loader";
 import ErrorMessage from "../components/common/ErrorMessage";
+import { Link } from "react-router-dom";
 
 const Teams = () => {
   const [teams, setTeams] = useState([]);
@@ -148,7 +149,8 @@ const Teams = () => {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 
             {teams.map((team) => (
-              <Card key={team._id}>
+            <Link to={`/teams/${team._id}`} key={team._id}>
+            <Card>
                 <h3 className="text-lg font-semibold text-gray-800">
                   {team.name}
                 </h3>
@@ -163,6 +165,7 @@ const Teams = () => {
                   </span>
                 </div>
               </Card>
+              </Link>
             ))}
 
           </div>

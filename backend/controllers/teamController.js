@@ -361,10 +361,37 @@ const acceptTeamInvitation = async (req, res) => {
   }
 };
 
+const getPendingInvitations = async (req, res) => {
+  try {
+    const invitations = await TeamMember.find({
+      user: req.user.id,
+      status: "pending"
+    })
+      .populate("team", "name description")
+      .populate("invitedBy", "name email")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: invitations.length,
+      invitations
+    });
+
+  } catch (error) {
+    console.error("Get pending invitations error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve pending invitations"
+    });
+  }
+};
+
 module.exports = {
   createTeam,
   getMyTeams,
   inviteTeamMember,
   getTeamMembers,
-  acceptTeamInvitation
+  acceptTeamInvitation,
+  getPendingInvitations
 };

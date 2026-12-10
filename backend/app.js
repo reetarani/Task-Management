@@ -6,6 +6,7 @@ const cookieParser = require("cookie-parser");
 const authRoutes = require("./routes/authRoutes");
 const taskRoutes = require("./routes/taskRoutes");
 const teamRoutes = require("./routes/teamRoutes");
+const teamTaskRoutes = require("./routes/teamTaskRoutes");
 
 const app = express();
 // Security middleware
@@ -34,6 +35,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
 // Team routes
 app.use("/api/teams", teamRoutes);
+app.use("/api/teams", teamTaskRoutes);
 
 // Handle undefined routes
 app.use((req, res) => {
