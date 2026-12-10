@@ -39,3 +39,46 @@ export const getPendingInvitations = async () => {
   const response = await api.get("/teams/invitations/pending");
   return response.data;
 };
+
+
+export const createTeamTask = async (teamId, taskData) => {
+  const response = await api.post(`/teams/${teamId}/tasks`, taskData);
+  return response.data;
+};
+
+export const getTeamTasks = async (teamId) => {
+  const response = await api.get(`/teams/${teamId}/tasks`);
+  return response.data;
+};
+
+export const updateTeamTask = async (teamId, taskId, taskData) => {
+  const response = await api.patch(
+    `/teams/${teamId}/tasks/${taskId}`,
+    taskData
+  );
+  return response.data;
+};
+
+export const deleteTeamTask = async (teamId, taskId) => {
+  const response = await api.delete(`/teams/${teamId}/tasks/${taskId}`);
+  return response.data;
+};
+
+export const getTeamTrash = async (teamId) => {
+  const response = await api.get(`/teams/${teamId}/tasks/trash`);
+  return response.data;
+};
+
+export const restoreTeamTask = async (teamId, taskId) => {
+  const response = await api.patch(
+    `/teams/${teamId}/tasks/${taskId}/restore`
+  );
+  return response.data;
+};
+
+export const permanentlyDeleteTeamTask = async (teamId, taskId) => {
+  const response = await api.delete(
+    `/teams/${teamId}/tasks/${taskId}/permanent`
+  );
+  return response.data;
+};

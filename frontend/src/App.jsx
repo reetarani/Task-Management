@@ -12,6 +12,8 @@ import KanbanBoard from "./pages/KanbanBoard";
 import Teams from "./pages/Teams";
 import TeamDetails from "./pages/TeamDetails";
 import PendingInvitations from "./pages/PendingInvitations";
+import TeamTrash from "./pages/TeamTrash";
+import TeamTaskBoard from "./pages/TeamTaskBoard";
 function App() {
     return (
         <BrowserRouter>
@@ -32,6 +34,8 @@ function App() {
                         <Route path="/kanban" element={<KanbanBoard />} />
                         <Route path="/teams" element={<Teams />} />
                         <Route path="/teams/:id" element={<TeamDetails />} />
+                        <Route path="/teams/:id/trash" element={<TeamTrash />} />
+                        <Route path="/teams/:id/board" element={<TeamTaskBoard />} />
                     </Route>
                 </Route>
             </Routes>
