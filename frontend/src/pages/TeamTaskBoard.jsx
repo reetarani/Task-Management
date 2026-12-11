@@ -26,7 +26,11 @@ import {
   X,
   Trash2,
   Save,
-  Plus
+  Plus,
+  Users,
+  UserRound,
+  ChevronDown,
+  LayoutDashboard
 } from "lucide-react";
 
 import {
@@ -35,9 +39,10 @@ import {
   updateTeamTask,
   deleteTeamTask,
   getTeamMembers,
+  getMyTeams,
 } from "../services/teamService";
 
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 
 // ==================================
 // Kanban Columns
@@ -105,6 +110,17 @@ const isOverdue = (dateValue) => {
   today.setHours(0, 0, 0, 0);
 
   return dueDate < today;
+};
+
+const getAssignedMember = (item) => {
+  if (!item) return null;
+  // Mongoose populate returns a user object; older tasks may contain only IDs.
+  return typeof item === "object" ? item : null;
+};
+
+const getMemberId = (item) => {
+  if (!item) return "";
+  return typeof item === "object" ? item._id : item;
 };
 
 // ==================================
@@ -205,6 +221,30 @@ function TaskCard({ task, onOpen }) {
           {priority}
         </span>
 
+      </div>
+
+      {/* Assigned team members */}
+      <div className="mb-3 border-t border-slate-100 pt-3">
+        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <Users size={13} /> Assigned to
+        </div>
+        {Array.isArray(task.assignedTo) && task.assignedTo.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {task.assignedTo.map((item, index) => {
+              const member = getAssignedMember(item);
+              const label = member?.name || member?.email || "Team member";
+              const initials = label.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+              return (
+                <span key={getMemberId(item) || index} className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 py-1 pl-1 pr-2.5 text-[11px] font-semibold text-indigo-700">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-[9px] font-bold text-white">{initials || "TM"}</span>
+                  <span className="max-w-28 truncate">{label}</span>
+                </span>
+              );
+            })}
+          </div>
+        ) : (
+          <span className="text-xs italic text-slate-400">Unassigned</span>
+        )}
       </div>
 
       {/* Due Date */}
@@ -350,6 +390,7 @@ function TaskDetailsModal({
   teamId,
   task,
   tasks,
+  members,
   onClose,
   onSaved,
   onDeleted
@@ -368,7 +409,10 @@ function TaskDetailsModal({
           const day = String(date.getDate()).padStart(2, "0");
           return `${year}-${month}-${day}`;
         })()
-      : ""
+      : "",
+    assignedTo: Array.isArray(task.assignedTo)
+      ? task.assignedTo.map(getMemberId).filter(Boolean)
+      : []
   });
 
   const [saving, setSaving] = useState(false);
@@ -381,6 +425,15 @@ function TaskDetailsModal({
     setFormData((previous) => ({
       ...previous,
       [name]: value
+    }));
+  };
+
+  const handleMemberChange = (userId, checked) => {
+    setFormData((previous) => ({
+      ...previous,
+      assignedTo: checked
+        ? [...new Set([...previous.assignedTo, userId])]
+        : previous.assignedTo.filter((id) => id !== userId)
     }));
   };
 
@@ -590,6 +643,39 @@ function TaskDetailsModal({
             />
           </div>
 
+          {/* Assigned team members */}
+          <section className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="rounded-xl bg-indigo-600 p-2 text-white"><Users size={16} /></span>
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Assign team members</h3>
+                <p className="text-xs text-slate-500">Select one or more active members</p>
+              </div>
+            </div>
+            {members.length === 0 ? (
+              <p className="rounded-xl bg-white p-3 text-sm text-slate-500">No active team members available.</p>
+            ) : (
+              <div className="max-h-44 space-y-2 overflow-y-auto">
+                {members.map((member) => {
+                  const user = member.user;
+                  if (!user?._id) return null;
+                  const checked = formData.assignedTo.includes(user._id);
+                  return (
+                    <label key={user._id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${checked ? "border-indigo-300 bg-indigo-100/70" : "border-slate-200 bg-white hover:border-indigo-200"}`}>
+                      <input type="checkbox" checked={checked} onChange={(event) => handleMemberChange(user._id, event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{(user.name || user.email || "U").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-800">{user.name || "Unnamed member"}</span>
+                        <span className="block truncate text-xs text-slate-500">{user.email}</span>
+                      </span>
+                      {checked && <CheckCircle2 size={17} className="text-indigo-600" />}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* Error */}
           {error && (
             <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
@@ -652,12 +738,13 @@ function CreateTaskModal({
   onCreated
 }) {
   const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    status: initialStatus,
-    priority: "medium",
-    dueDate: ""
-  });
+  title: "",
+  description: "",
+  status: initialStatus,
+  priority: "medium",
+  dueDate: "",
+  assignedTo: []
+});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -665,7 +752,14 @@ function CreateTaskModal({
     const { name, value } = event.target;
     setFormData((previous) => ({ ...previous, [name]: value }));
   };
-
+const handleMemberChange = (userId, checked) => {
+  setFormData((previous) => ({
+    ...previous,
+    assignedTo: checked
+      ? [...previous.assignedTo, userId]
+      : previous.assignedTo.filter((id) => id !== userId)
+  }));
+};
   const handleSubmit = async (event) => {
     event.preventDefault();
     try {
@@ -684,7 +778,7 @@ function CreateTaskModal({
         ...formData,
         dueDate: formData.dueDate || null,
         position,
-        assignedTo: []
+        assignedTo: formData.assignedTo
         });
 
       if (!response?.task) {
@@ -821,7 +915,51 @@ function CreateTaskModal({
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
             />
           </div>
+          {/* Assign Team Members */}
+            <div>
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+                Assign Team Members
+            </label>
 
+            {members.length === 0 ? (
+                <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
+                No active team members available.
+                </p>
+            ) : (
+                <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-gray-200 p-3">
+                {members.map((member) => {
+                    const user = member.user;
+
+                    if (!user) return null;
+
+                    return (
+                    <label
+                        key={user._id}
+                        className="flex cursor-pointer items-center gap-3 rounded-md p-2 hover:bg-gray-50"
+                    >
+                        <input
+                        type="checkbox"
+                        checked={formData.assignedTo.includes(user._id)}
+                        onChange={(event) =>
+                            handleMemberChange(user._id, event.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                        />
+
+                        <div>
+                        <p className="text-sm font-medium text-gray-800">
+                            {user.name}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                            {user.email}
+                        </p>
+                        </div>
+                    </label>
+                    );
+                })}
+                </div>
+            )}
+            </div>
           {error && (
             <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
               {error}
@@ -858,9 +996,11 @@ function CreateTaskModal({
 
 function TeamTaskBoard() {
   const { id: teamId } = useParams();
+  const navigate = useNavigate();
 
   const [tasks, setTasks] = useState([]);
   const [members, setMembers] = useState([]);
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedTask, setSelectedTask] = useState(null);
@@ -871,12 +1011,14 @@ function TeamTaskBoard() {
       setLoading(true);
       setError("");
 
-      const [taskData, memberData] = await Promise.all([
+      const [taskData, memberData, teamData] = await Promise.all([
         getTeamTasks(teamId),
         getTeamMembers(teamId),
+        getMyTeams(),
       ]);
 
       setTasks(taskData.tasks || []);
+      setTeams(teamData.teams || []);
       setMembers(
         (memberData.members || []).filter(
           (member) => member.status === "active"
@@ -891,6 +1033,9 @@ function TeamTaskBoard() {
       setLoading(false);
     }
   };
+
+  const getTeamRecord = (item) => item?.team || item;
+  const selectedTeam = teams.map(getTeamRecord).find((team) => String(team?._id) === String(teamId));
 
   useEffect(() => {
     fetchBoardData();
@@ -1064,7 +1209,7 @@ function TeamTaskBoard() {
   ).length;
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="min-h-screen space-y-6 bg-gradient-to-br from-slate-50 via-indigo-50/30 to-violet-50/40 p-4 md:p-6">
 
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -1075,13 +1220,30 @@ function TeamTaskBoard() {
             ← Back to Team
           </Link>
 
-          <h1 className="mt-3 text-2xl font-bold text-gray-900">
-            Team Task Board
-          </h1>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Collaborate and track your team's progress.
-          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              Team Task Board
+            </h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-100 bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+              <Users size={13} /> Collaboration space
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-500">Plan work, assign owners and track your team's progress.</p>
+          <div className="mt-4 max-w-sm">
+            <label htmlFor="switch-team" className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">Current team</label>
+            <div className="relative">
+              <LayoutDashboard size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500" />
+              <select id="switch-team" value={teamId} onChange={(event) => navigate(`/teams/${event.target.value}/board`)} className="w-full appearance-none rounded-xl border border-indigo-100 bg-white py-3 pl-10 pr-10 text-sm font-semibold text-slate-800 shadow-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100">
+                {teams.map((item) => {
+                  const team = getTeamRecord(item);
+                  if (!team?._id) return null;
+                  return <option key={team._id} value={team._id}>{team.name || "Team"}</option>;
+                })}
+                {!teams.length && <option value={teamId}>{selectedTeam?.name || "Current team"}</option>}
+              </select>
+              <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            </div>
+          </div>
         </div>
 
         <button
@@ -1100,19 +1262,19 @@ function TeamTaskBoard() {
       )}
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border bg-white p-4">
+        <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-4 shadow-sm">
           <p className="text-xs text-gray-500">Total Tasks</p>
           <p className="mt-2 text-2xl font-bold">{tasks.length}</p>
         </div>
 
-        <div className="rounded-xl border bg-white p-4">
+        <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-4 shadow-sm">
           <p className="text-xs text-gray-500">Completed</p>
           <p className="mt-2 text-2xl font-bold text-green-600">
             {completedTasks}
           </p>
         </div>
 
-        <div className="col-span-2 rounded-xl border bg-white p-4 sm:col-span-1">
+        <div className="col-span-2 rounded-2xl border border-sky-100 bg-gradient-to-br from-white to-sky-50 p-4 shadow-sm sm:col-span-1">
           <p className="text-xs text-gray-500">Remaining</p>
           <p className="mt-2 text-2xl font-bold text-blue-600">
             {tasks.length - completedTasks}
@@ -1162,6 +1324,7 @@ function TeamTaskBoard() {
           teamId={teamId}
           task={selectedTask}
           tasks={tasks}
+          members={members}
           onClose={() => setSelectedTask(null)}
           onSaved={handleTaskSaved}
           onDeleted={handleTaskDeleted}

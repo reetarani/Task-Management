@@ -161,23 +161,29 @@ const createTeamTask = async (req, res) => {
     }
 
     // 10. Create team task
-    const task = await Task.create({
-      title: title.trim(),
-      description: description?.trim() || "",
-      status: status || "todo",
-      priority: priority || "medium",
-      dueDate: parsedDueDate,
-      user: req.user.id,
-      team: teamId,
-      createdBy: req.user.id,
-      assignedTo: uniqueAssignees
-    });
+ // 10. Create team task
+const task = await Task.create({
+  title: title.trim(),
+  description: description?.trim() || "",
+  status: status || "todo",
+  priority: priority || "medium",
+  dueDate: parsedDueDate,
+  user: req.user.id,
+  team: teamId,
+  createdBy: req.user.id,
+  assignedTo: uniqueAssignees
+});
 
-    return res.status(201).json({
-      success: true,
-      message: "Team task created successfully",
-      task
-    });
+// 11. Populate assigned member and creator details
+const populatedTask = await Task.findById(task._id)
+  .populate("createdBy", "username email")
+  .populate("assignedTo", "username email");
+
+return res.status(201).json({
+  success: true,
+  message: "Team task created successfully",
+  task: populatedTask
+});
 
   } catch (error) {
     console.error("Create team task error:", error);
