@@ -4,6 +4,8 @@ const Task = require("../models/Task");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
 const Notification = require("../models/Notification");
+const User = require("../models/User");
+const { sendEmail } = require("../utils/emailService");
 
 // ==================================
 // Create Team Task
@@ -191,7 +193,16 @@ const createTeamTask = async (req, res) => {
         );
       }
     }
-
+    // Send email notifications to assigned members
+    await sendTaskNotificationEmails(
+      recipients.map((recipientId) => ({
+        recipient: recipientId,
+        title: "New task assigned",
+        message: `You have been assigned to "${task.title}" in ${team.name}.`
+      })),
+      team.name,
+      task.title
+    );
     // 12. Populate task details
     const populatedTask = await Task.findById(task._id)
       .populate("createdBy", "name email")
@@ -212,7 +223,65 @@ const createTeamTask = async (req, res) => {
     });
   }
 };
+const sendTaskNotificationEmails = async (
+  notificationItems,
+  teamName,
+  taskTitle
+) => {
+  try {
+    if (!notificationItems.length) return;
 
+    const recipientIds = [
+      ...new Set(notificationItems.map((item) => String(item.recipient)))
+    ];
+
+    const users = await User.find({
+      _id: { $in: recipientIds }
+    }).select("name email");
+
+    const userMap = new Map(
+      users.map((user) => [String(user._id), user])
+    );
+
+    const emailResults = await Promise.allSettled(
+      notificationItems.map(async (item) => {
+        const user = userMap.get(String(item.recipient));
+
+        if (!user || !user.email) {
+          console.log(`No email address found for ${item.recipient}`);
+          return;
+        }
+
+        await sendEmail({
+          to: user.email,
+          subject: `TaskFlow: ${item.title}`,
+          text: `Hi ${user.name || "there"},
+
+${item.message}
+
+Team: ${teamName}
+Task: ${taskTitle}
+
+Regards,
+TaskFlow`
+        });
+      })
+    );
+
+    const failedEmails = emailResults.filter(
+      (result) => result.status === "rejected"
+    );
+
+    if (failedEmails.length > 0) {
+      console.error(
+        `${failedEmails.length} TaskFlow email(s) failed to send.`
+      );
+    }
+  } catch (error) {
+    // Email failure must not interrupt task operations.
+    console.error("Task email notification error:", error.message);
+  }
+};
 // Get all tasks belonging to a team
 const getTeamTasks = async (req, res) => {
   try {
@@ -552,7 +621,12 @@ const updateTeamTask = async (req, res) => {
         );
       }
     }
-
+    // Send email notifications for reassignment and status changes
+    await sendTaskNotificationEmails(
+      notifications,
+      team.name,
+      task.title
+    );
     // 17. Return updated task
     const updatedTask = await Task.findById(task._id)
       .populate("createdBy", "name email")
