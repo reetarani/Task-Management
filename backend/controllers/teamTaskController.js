@@ -3,10 +3,12 @@ const mongoose = require("mongoose");
 const Task = require("../models/Task");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
+const Notification = require("../models/Notification");
 
 // ==================================
 // Create Team Task
 // ==================================
+
 const createTeamTask = async (req, res) => {
   try {
     const { id: teamId } = req.params;
@@ -43,8 +45,7 @@ const createTeamTask = async (req, res) => {
     // 3. Validate description
     if (
       description !== undefined &&
-      (typeof description !== "string" ||
-       description.length > 1000)
+      (typeof description !== "string" || description.length > 1000)
     ) {
       return res.status(400).json({
         success: false,
@@ -53,16 +54,9 @@ const createTeamTask = async (req, res) => {
     }
 
     // 4. Validate status
-    const allowedStatus = [
-      "todo",
-      "in-progress",
-      "completed"
-    ];
+    const allowedStatus = ["todo", "in-progress", "completed"];
 
-    if (
-      status !== undefined &&
-      !allowedStatus.includes(status)
-    ) {
+    if (status !== undefined && !allowedStatus.includes(status)) {
       return res.status(400).json({
         success: false,
         message: "Invalid task status"
@@ -72,10 +66,7 @@ const createTeamTask = async (req, res) => {
     // 5. Validate priority
     const allowedPriority = ["low", "medium", "high"];
 
-    if (
-      priority !== undefined &&
-      !allowedPriority.includes(priority)
-    ) {
+    if (priority !== undefined && !allowedPriority.includes(priority)) {
       return res.status(400).json({
         success: false,
         message: "Invalid task priority"
@@ -110,15 +101,11 @@ const createTeamTask = async (req, res) => {
     }
 
     // 8. Validate assigned members
-    const assignees = assignedTo === undefined
-      ? []
-      : assignedTo;
+    const assignees = assignedTo === undefined ? [] : assignedTo;
 
     if (
       !Array.isArray(assignees) ||
-      assignees.some(
-        (id) => !mongoose.isValidObjectId(id)
-      )
+      assignees.some((id) => !mongoose.isValidObjectId(id))
     ) {
       return res.status(400).json({
         success: false,
@@ -161,29 +148,60 @@ const createTeamTask = async (req, res) => {
     }
 
     // 10. Create team task
- // 10. Create team task
-const task = await Task.create({
-  title: title.trim(),
-  description: description?.trim() || "",
-  status: status || "todo",
-  priority: priority || "medium",
-  dueDate: parsedDueDate,
-  user: req.user.id,
-  team: teamId,
-  createdBy: req.user.id,
-  assignedTo: uniqueAssignees
-});
+    const task = await Task.create({
+      title: title.trim(),
+      description: description?.trim() || "",
+      status: status || "todo",
+      priority: priority || "medium",
+      dueDate: parsedDueDate,
+      user: req.user.id,
+      team: teamId,
+      createdBy: req.user.id,
+      assignedTo: uniqueAssignees
+    });
 
-// 11. Populate assigned member and creator details
-const populatedTask = await Task.findById(task._id)
-  .populate("createdBy", "username email")
-  .populate("assignedTo", "username email");
+    // 11. Create notifications for assigned members
+    // Do not notify the person who created the task.
+    const recipients = uniqueAssignees.filter(
+      (userId) => userId !== String(req.user.id)
+    );
 
-return res.status(201).json({
-  success: true,
-  message: "Team task created successfully",
-  task: populatedTask
-});
+    if (recipients.length > 0) {
+      try {
+        const notificationDocuments = recipients.map((recipientId) => ({
+          recipient: recipientId,
+          sender: req.user.id,
+          team: teamId,
+          task: task._id,
+          type: "task_assigned",
+          title: "New task assigned",
+          message: `You have been assigned to "${task.title}" in ${team.name}.`
+        }));
+
+        await Notification.insertMany(notificationDocuments);
+
+        console.log(
+          `Created ${notificationDocuments.length} task assignment notifications`
+        );
+      } catch (notificationError) {
+        // A notification failure should not undo task creation.
+        console.error(
+          "Task notification creation failed:",
+          notificationError
+        );
+      }
+    }
+
+    // 12. Populate task details
+    const populatedTask = await Task.findById(task._id)
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email");
+
+    return res.status(201).json({
+      success: true,
+      message: "Team task created successfully",
+      task: populatedTask
+    });
 
   } catch (error) {
     console.error("Create team task error:", error);
@@ -194,6 +212,7 @@ return res.status(201).json({
     });
   }
 };
+
 // Get all tasks belonging to a team
 const getTeamTasks = async (req, res) => {
   try {
@@ -263,6 +282,7 @@ const getTeamTasks = async (req, res) => {
   }
 };
 // Update a team task
+
 const updateTeamTask = async (req, res) => {
   try {
     const { id: teamId, taskId } = req.params;
@@ -314,7 +334,7 @@ const updateTeamTask = async (req, res) => {
       });
     }
 
-    // 4. Find task belonging to this team
+    // 4. Find task
     const task = await Task.findOne({
       _id: taskId,
       team: teamId,
@@ -328,7 +348,14 @@ const updateTeamTask = async (req, res) => {
       });
     }
 
-    // 5. Validate title
+    // 5. Capture old values before updating
+    const previousAssigneeIds = task.assignedTo.map(
+      (id) => String(id)
+    );
+
+    const previousStatus = task.status;
+
+    // 6. Validate title
     if (title !== undefined) {
       if (typeof title !== "string" || !title.trim()) {
         return res.status(400).json({
@@ -340,7 +367,7 @@ const updateTeamTask = async (req, res) => {
       task.title = title.trim();
     }
 
-    // 6. Validate description
+    // 7. Validate description
     if (description !== undefined) {
       if (typeof description !== "string") {
         return res.status(400).json({
@@ -352,7 +379,7 @@ const updateTeamTask = async (req, res) => {
       task.description = description.trim();
     }
 
-    // 7. Validate status
+    // 8. Validate status
     if (status !== undefined) {
       if (!["todo", "in-progress", "completed"].includes(status)) {
         return res.status(400).json({
@@ -364,7 +391,7 @@ const updateTeamTask = async (req, res) => {
       task.status = status;
     }
 
-    // 8. Validate priority
+    // 9. Validate priority
     if (priority !== undefined) {
       if (!["low", "medium", "high"].includes(priority)) {
         return res.status(400).json({
@@ -376,7 +403,7 @@ const updateTeamTask = async (req, res) => {
       task.priority = priority;
     }
 
-    // 9. Validate due date
+    // 10. Validate due date
     if (dueDate !== undefined) {
       if (dueDate === null || dueDate === "") {
         task.dueDate = null;
@@ -394,7 +421,7 @@ const updateTeamTask = async (req, res) => {
       }
     }
 
-    // 10. Validate assigned members
+    // 11. Validate assigned members
     if (assignedTo !== undefined) {
       if (!Array.isArray(assignedTo)) {
         return res.status(400).json({
@@ -403,7 +430,9 @@ const updateTeamTask = async (req, res) => {
         });
       }
 
-      const uniqueAssignees = [...new Set(assignedTo)];
+      const uniqueAssignees = [
+        ...new Set(assignedTo.map(String))
+      ];
 
       if (
         uniqueAssignees.some(
@@ -432,13 +461,102 @@ const updateTeamTask = async (req, res) => {
       task.assignedTo = uniqueAssignees;
     }
 
-    // 11. Save changes
+    // 12. Save task
     await task.save();
 
-    // 12. Return updated task
+    // 13. Identify newly assigned members
+    const currentAssigneeIds = task.assignedTo.map(
+      (id) => String(id)
+    );
+
+    const newlyAssigned = currentAssigneeIds.filter(
+      (id) => !previousAssigneeIds.includes(id)
+    );
+
+    const notifications = [];
+
+    // 14. Notify newly assigned members
+    for (const recipientId of newlyAssigned) {
+      if (recipientId === String(req.user.id)) continue;
+
+      notifications.push({
+        recipient: recipientId,
+        sender: req.user.id,
+        team: teamId,
+        task: task._id,
+        type: "task_reassigned",
+        title: "Task reassigned",
+        message: `You have been assigned to "${task.title}" in ${team.name}.`,
+      });
+    }
+
+    // 15. Detect status changes
+    const statusChanged = previousStatus !== task.status;
+
+    if (statusChanged) {
+      const notificationType =
+        task.status === "completed"
+          ? "task_completed"
+          : "task_status_changed";
+
+      const notificationTitle =
+        task.status === "completed"
+          ? "Task completed"
+          : "Task status updated";
+
+      // Notify creator and current assignees
+      const recipients = [
+        String(task.createdBy),
+        ...currentAssigneeIds,
+      ];
+
+      const uniqueRecipients = [
+        ...new Set(recipients)
+      ];
+
+      for (const recipientId of uniqueRecipients) {
+        if (recipientId === String(req.user.id)) continue;
+
+        // Avoid duplicate notification if this member
+        // was already notified about reassignment.
+        const alreadyNotified = notifications.some(
+          (item) => String(item.recipient) === recipientId
+        );
+
+        if (alreadyNotified) continue;
+
+        notifications.push({
+          recipient: recipientId,
+          sender: req.user.id,
+          team: teamId,
+          task: task._id,
+          type: notificationType,
+          title: notificationTitle,
+          message: `The status of "${task.title}" changed to ${task.status}.`,
+        });
+      }
+    }
+
+    // 16. Save notifications
+    if (notifications.length > 0) {
+      try {
+        await Notification.insertMany(notifications);
+
+        console.log(
+          `Created ${notifications.length} task update notifications`
+        );
+      } catch (notificationError) {
+        console.error(
+          "Task update notification error:",
+          notificationError
+        );
+      }
+    }
+
+    // 17. Return updated task
     const updatedTask = await Task.findById(task._id)
-      .populate("createdBy", "username email")
-      .populate("assignedTo", "username email");
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email");
 
     return res.status(200).json({
       success: true,
@@ -455,6 +573,7 @@ const updateTeamTask = async (req, res) => {
     });
   }
 };
+
 
 // Soft delete a team task
 const deleteTeamTask = async (req, res) => {

@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const router = express.Router();
@@ -5,7 +6,8 @@ const router = express.Router();
 const {
     registerUser,
     loginUser,
-    logoutUser
+    logoutUser,
+    getMe
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -20,12 +22,6 @@ router.post("/login", loginUser);
 router.post("/logout", logoutUser);
 
 // Protected profile
-router.get("/me", protect, (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "Authenticated user",
-        user: req.user
-    });
-});
+router.get("/me", protect, getMe);
 
 module.exports = router;

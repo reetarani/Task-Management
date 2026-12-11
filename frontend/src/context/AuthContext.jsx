@@ -11,29 +11,31 @@ export function AuthProvider({ children }) {
     // Login user
     const login = async (credentials) => {
         const response = await api.post("/auth/login", credentials);
-
         setUser(response.data.user);
-
         return response.data;
     };
-    const checkAuth = async () => {
-    try {
-        const response = await api.get("/auth/me");
 
-        setUser(response.data.user);
-    } catch (error) {
-        setUser(null);
-    } finally {
-        setLoading(false);
-    }
+    // Check logged-in user
+    const checkAuth = async () => {
+        try {
+            const response = await api.get("/auth/me");
+
+            setUser(response.data.user);
+        } catch (error) {
+            console.error("Auth check failed:", error);
+            setUser(null);
+        } finally {
+            setLoading(false);
+        }
     };
-      useEffect(() => {
+
+    useEffect(() => {
         checkAuth();
     }, []);
+
     // Logout user
     const logout = async () => {
         await api.post("/auth/logout");
-
         setUser(null);
     };
 
