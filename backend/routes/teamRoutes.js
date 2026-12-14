@@ -6,6 +6,7 @@ const {
   createTeam,
   getMyTeams,
   inviteTeamMember,
+  resendTeamInvitation,
   getTeamMembers,
   acceptTeamInvitation,
   getPendingInvitations
@@ -19,24 +20,33 @@ router.post("/", protect, createTeam);
 // Get my teams
 router.get("/", protect, getMyTeams);
 
-// Invite team member
-router.post("/:id/members", protect, inviteTeamMember);
+// Get pending invitations
+router.get("/invitations/pending", protect, getPendingInvitations);
 
-// Get team members
-router.get("/:id/members", protect, getTeamMembers);
-
-router.get(
-  "/invitations/pending",
-  protect,
-  getPendingInvitations
-);
-
+// Test route
 router.get("/test", (req, res) => {
   res.json({
     success: true,
     message: "Team routes are working"
   });
 });
+
+// Invite team member
+router.post("/:id/members", protect, inviteTeamMember);
+
+// Resend team invitation
+router.post(
+  "/:id/members/:memberId/resend",
+  protect,
+  resendTeamInvitation
+);
+router.post(
+  "/:id/members/:memberId/resend",
+  protect,
+  resendTeamInvitation
+);
+// Get team members
+router.get("/:id/members", protect, getTeamMembers);
 
 // Accept invitation
 router.patch("/:id/members/accept", protect, acceptTeamInvitation);

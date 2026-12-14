@@ -32,7 +32,10 @@ const teamMemberSchema = new mongoose.Schema(
       ref: "User",
       default: null
     },
-
+    expiresAt: {
+      type: Date,
+      default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    },
     joinedAt: {
       type: Date,
       default: null
@@ -51,6 +54,7 @@ teamMemberSchema.index(
 
 // Useful for retrieving team members.
 teamMemberSchema.index({ user: 1, status: 1 });
+teamMemberSchema.index({ status: 1, expiresAt: 1 });
 
 module.exports = mongoose.model(
   "TeamMember",

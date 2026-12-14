@@ -4,6 +4,68 @@ const mongoose = require("mongoose");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
 const User = require("../models/User");
+const { sendEmail } = require("../utils/emailService");
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+  const sendTeamInvitationEmail = async ({
+  invitedUser,
+  team,
+  inviterUser
+}) => {
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL is not configured");
+  }
+
+  const invitationUrl =
+    `${frontendUrl.replace(/\/$/, "")}/tasks/pending`;
+
+  const inviterName = inviterUser?.name || "A team administrator";
+
+  const safeName = escapeHtml(invitedUser.name);
+  const safeInviterName = escapeHtml(inviterName);
+  const safeTeamName = escapeHtml(team.name);
+
+  await sendEmail({
+    to: invitedUser.email,
+    subject: `TaskFlow: Invitation to join ${team.name}`,
+
+    text: `Hi ${invitedUser.name},
+
+${inviterName} has invited you to join ${team.name} on TaskFlow.
+
+Log in to your TaskFlow account to review and accept your invitation:
+
+${invitationUrl}
+
+Regards,
+TaskFlow Team`,
+
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#293340;">
+        <h2 style="color:#2563eb;">You're invited to TaskFlow!</h2>
+        <p>Hi ${safeName},</p>
+        <p>
+          <strong>${safeInviterName}</strong> has invited you to join
+          <strong>${safeTeamName}</strong>.
+        </p>
+        <p>Log in to TaskFlow to review and accept your invitation.</p>
+        <a href="${invitationUrl}"
+          style="display:inline-block;background:#2563eb;color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;">
+          View Invitation
+        </a>
+        <p>Regards,<br><strong>TaskFlow Team</strong></p>
+      </div>
+    `
+  });
+};
 // ==================================
 // Create Team
 // ==================================
@@ -219,10 +281,34 @@ const inviteTeamMember = async (req, res) => {
       status: "pending",
       invitedBy: req.user.id
     });
+    // Send team invitation email
+      let emailSent = false;
+
+try {
+  const inviterUser = await User.findById(req.user.id)
+    .select("name email");
+
+  await sendTeamInvitationEmail({
+    invitedUser,
+    team,
+    inviterUser
+  });
+
+  emailSent = true;
+
+} catch (emailError) {
+  console.error(
+    "Team invitation email failed:",
+    emailError.message
+  );
+}
 
     return res.status(201).json({
       success: true,
-      message: "Team invitation created successfully",
+      message: emailSent
+        ? "Team invitation created and email sent successfully"
+        : "Team invitation created, but email could not be sent",
+      emailSent,
       invitation
     });
 
@@ -239,6 +325,138 @@ const inviteTeamMember = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to invite team member"
+    });
+  }
+};
+
+
+// ==================================
+// Resend Team Invitation
+// ==================================
+
+const resendTeamInvitation = async (req, res) => {
+  try {
+    const { id: teamId, memberId } = req.params;
+
+    // Validate IDs
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(memberId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or member ID"
+      });
+    }
+
+    // Check whether team exists and is active
+    const team = await Team.findOne({
+      _id: teamId,
+      isActive: true
+    });
+
+    if (!team) {
+      return res.status(404).json({
+        success: false,
+        message: "Team not found"
+      });
+    }
+
+    // Verify requester is an active owner or admin
+    const requester = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      status: "active",
+      role: { $in: ["owner", "admin"] }
+    });
+
+    if (!requester) {
+      return res.status(403).json({
+        success: false,
+        message: "Only owners and admins can resend invitations"
+      });
+    }
+
+    // Find pending invitation
+    const invitation = await TeamMember.findOne({
+      _id: memberId,
+      team: teamId,
+      status: "pending"
+    });
+
+    if (!invitation) {
+      return res.status(404).json({
+        success: false,
+        message: "Pending invitation not found"
+      });
+    }
+
+    // Find invited user
+    const invitedUser = await User.findById(invitation.user)
+      .select("name email");
+
+    if (!invitedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Invited user not found"
+      });
+    }
+
+    // Find current inviter
+    const inviterUser = await User.findById(req.user.id)
+      .select("name email");
+
+    if (!inviterUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Inviter account not found"
+      });
+    }
+
+    // Send invitation email first
+    try {
+      await sendTeamInvitationEmail({
+        invitedUser,
+        team,
+        inviterUser
+      });
+
+      // Renew invitation expiry after successful email submission
+      invitation.expiresAt = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000
+      );
+
+      invitation.invitedBy = req.user.id;
+
+      await invitation.save();
+
+    } catch (emailError) {
+      console.error(
+        "Resend invitation email failed:",
+        emailError.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        emailSent: false,
+        message: "Could not resend invitation email"
+      });
+    }
+
+    // Success response
+    return res.status(200).json({
+      success: true,
+      message: "Invitation resent successfully",
+      emailSent: true,
+      expiresAt: invitation.expiresAt
+    });
+
+  } catch (error) {
+    console.error("Resend invitation error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to resend invitation"
     });
   }
 };
@@ -307,6 +525,7 @@ const getTeamMembers = async (req, res) => {
 // ==================================
 // Accept Team Invitation
 // ==================================
+
 const acceptTeamInvitation = async (req, res) => {
   try {
     const { id: teamId } = req.params;
@@ -318,16 +537,29 @@ const acceptTeamInvitation = async (req, res) => {
       });
     }
 
+    const now = new Date();
+
     const invitation = await TeamMember.findOneAndUpdate(
       {
         team: teamId,
         user: req.user.id,
-        status: "pending"
+        status: "pending",
+        $or: [
+          { expiresAt: { $gt: now } },
+          {
+            expiresAt: { $exists: false },
+            createdAt: {
+              $gt: new Date(
+                Date.now() - 7 * 24 * 60 * 60 * 1000
+              )
+            }
+          }
+        ]
       },
       {
         $set: {
           status: "active",
-          joinedAt: new Date()
+          joinedAt: now
         }
       },
       {
@@ -341,7 +573,7 @@ const acceptTeamInvitation = async (req, res) => {
     if (!invitation) {
       return res.status(404).json({
         success: false,
-        message: "Pending invitation not found"
+        message: "Pending invitation not found or expired"
       });
     }
 
@@ -361,11 +593,25 @@ const acceptTeamInvitation = async (req, res) => {
   }
 };
 
+ // ==================================
+// Get Pending Invitations
+// ==================================
 const getPendingInvitations = async (req, res) => {
   try {
+    const now = new Date();
+
     const invitations = await TeamMember.find({
       user: req.user.id,
-      status: "pending"
+      status: "pending",
+      $or: [
+        { expiresAt: { $gt: now } },
+        {
+          expiresAt: { $exists: false },
+          createdAt: {
+            $gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+          }
+        }
+      ]
     })
       .populate("team", "name description")
       .populate("invitedBy", "name email")
@@ -391,6 +637,7 @@ module.exports = {
   createTeam,
   getMyTeams,
   inviteTeamMember,
+  resendTeamInvitation,
   getTeamMembers,
   acceptTeamInvitation,
   getPendingInvitations

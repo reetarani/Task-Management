@@ -21,6 +21,15 @@ export const inviteTeamMember = async (teamId, email) => {
   return response.data;
 };
 
+// Resend team invitation
+export const resendTeamInvitation = async (teamId, memberId) => {
+  const response = await api.post(
+    `/teams/${teamId}/members/${memberId}/resend`
+  );
+
+  return response.data;
+};
+
 // Get team members
 export const getTeamMembers = async (teamId) => {
   const response = await api.get(`/teams/${teamId}/members`);

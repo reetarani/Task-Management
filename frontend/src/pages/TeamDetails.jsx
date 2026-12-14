@@ -9,6 +9,7 @@ import {
   getTeamTasks,
   updateTeamTask,
   deleteTeamTask,
+  resendTeamInvitation
 } from "../services/teamService";
 
 const TeamDetails = () => {
@@ -34,6 +35,7 @@ const TeamDetails = () => {
   // Loading states
   const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState(false);
+  const [resendingMemberId, setResendingMemberId] = useState(null);
   const [savingTask, setSavingTask] = useState(false);
 
   // Messages
@@ -97,6 +99,31 @@ const TeamDetails = () => {
       setInviting(false);
     }
   };
+
+// Resend team invitation
+const handleResendInvitation = async (memberId) => {
+  try {
+    setResendingMemberId(memberId);
+    setError("");
+    setMessage("");
+
+    const data = await resendTeamInvitation(id, memberId);
+
+    setMessage(
+      data.message || "Invitation resent successfully"
+    );
+
+    await fetchMembers();
+
+  } catch (err) {
+    setError(
+      err.response?.data?.message ||
+      "Failed to resend invitation"
+    );
+  } finally {
+    setResendingMemberId(null);
+  }
+};
 
   // Handle task form changes
   const handleTaskChange = (e) => {
@@ -317,21 +344,36 @@ const TeamDetails = () => {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
-                    {member.role}
-                  </span>
+                
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
+                  {member.role}
+                </span>
 
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs ${
-                      member.status === "active"
-                        ? "bg-green-100 text-green-700"
-                        : "bg-yellow-100 text-yellow-700"
-                    }`}
+                <span
+                  className={`rounded-full px-3 py-1 text-xs ${
+                    member.status === "active"
+                      ? "bg-green-100 text-green-700"
+                      : "bg-yellow-100 text-yellow-700"
+                  }`}
+                >
+                  {member.status}
+                </span>
+
+                {member.status === "pending" && (
+                  <button
+                    type="button"
+                    onClick={() => handleResendInvitation(member._id)}
+                    disabled={resendingMemberId === member._id}
+                    className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {member.status}
-                  </span>
-                </div>
+                    {resendingMemberId === member._id
+                      ? "Sending..."
+                      : "Resend Invitation"}
+                  </button>
+                )}
+              </div>
+
               </div>
             ))}
           </div>
