@@ -7,7 +7,9 @@ const {
     registerUser,
     loginUser,
     logoutUser,
-    getMe
+    getMe,
+    forgotPassword,
+    resetPassword
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -23,5 +25,10 @@ router.post("/logout", logoutUser);
 
 // Protected profile
 router.get("/me", protect, getMe);
+// Forgot password
+router.post("/forgot-password", forgotPassword);
+
+// Reset password
+router.post("/reset-password/:token", resetPassword);
 
 module.exports = router;

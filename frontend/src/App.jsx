@@ -14,6 +14,8 @@ import TeamDetails from "./pages/TeamDetails";
 import PendingInvitations from "./pages/PendingInvitations";
 import TeamTrash from "./pages/TeamTrash";
 import TeamTaskBoard from "./pages/TeamTaskBoard";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 function App() {
     return (
         <BrowserRouter>
@@ -23,6 +25,8 @@ function App() {
                 {/* Public routes */}
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password/:token" element={<ResetPassword />} />
 
                 {/* Protected routes */}
                 <Route element={<ProtectedRoute />}>
