@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
+import { useAuth } from "../context/AuthContext";
 import {
   getTeamMembers,
   inviteTeamMember,
@@ -9,16 +10,17 @@ import {
   getTeamTasks,
   updateTeamTask,
   deleteTeamTask,
-  resendTeamInvitation
+  resendTeamInvitation,
+  updateTeamMemberRole,
+  removeTeamMember
 } from "../services/teamService";
 
 const TeamDetails = () => {
   const { id } = useParams();
-
+  const { user } = useAuth();
   // Team members
   const [members, setMembers] = useState([]);
   const [email, setEmail] = useState("");
-
   // Team tasks
   const [tasks, setTasks] = useState([]);
   const [taskForm, setTaskForm] = useState({
@@ -37,7 +39,8 @@ const TeamDetails = () => {
   const [inviting, setInviting] = useState(false);
   const [resendingMemberId, setResendingMemberId] = useState(null);
   const [savingTask, setSavingTask] = useState(false);
-
+  const [updatingMemberId, setUpdatingMemberId] = useState(null);
+  const [removingMemberId, setRemovingMemberId] = useState(null);
   // Messages
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -53,6 +56,12 @@ const TeamDetails = () => {
     const data = await getTeamTasks(id);
     setTasks(data.tasks || []);
   };
+const isOwner = members.some(
+  (member) =>
+    String(member.user?._id) === String(user?.id) &&
+    member.role === "owner" &&
+    member.status === "active"
+);
 
   // Initial data loading
   const fetchTeamData = async () => {
@@ -124,7 +133,56 @@ const handleResendInvitation = async (memberId) => {
     setResendingMemberId(null);
   }
 };
+// Update team member role
+const handleRoleChange = async (memberId, newRole) => {
+  try {
+    setUpdatingMemberId(memberId);
+    setError("");
+    setMessage("");
 
+    const data = await updateTeamMemberRole(id, memberId, newRole);
+
+    setMessage(data.message || "Member role updated successfully");
+
+    await fetchMembers();
+  } catch (err) {
+    setError(
+      err.response?.data?.message ||
+      "Failed to update member role"
+    );
+  } finally {
+    setUpdatingMemberId(null);
+  }
+};
+// Remove team member
+const handleRemoveMember = async (member) => {
+  const confirmed = window.confirm(
+    `Are you sure you want to remove ${member.user?.name || member.user?.email} from this team?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setRemovingMemberId(member._id);
+    setError("");
+    setMessage("");
+
+    const data = await removeTeamMember(id, member._id);
+
+    setMessage(data.message || "Team member removed successfully");
+
+    // Refresh members and tasks
+    await Promise.all([fetchMembers(), fetchTasks()]);
+
+  } catch (err) {
+    setError(
+      err.response?.data?.message ||
+      "Failed to remove team member"
+    );
+  } finally {
+    setRemovingMemberId(null);
+  }
+};
   // Handle task form changes
   const handleTaskChange = (e) => {
     const { name, value } = e.target;
@@ -345,34 +403,65 @@ const handleResendInvitation = async (memberId) => {
                 </div>
 
                 
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
-                  {member.role}
-                </span>
+              
+<div className="flex flex-wrap items-center gap-2">
 
-                <span
-                  className={`rounded-full px-3 py-1 text-xs ${
-                    member.status === "active"
-                      ? "bg-green-100 text-green-700"
-                      : "bg-yellow-100 text-yellow-700"
-                  }`}
-                >
-                  {member.status}
-                </span>
+  {isOwner && member.role !== "owner" && member.status === "active" ? (
+    <select
+      value={member.role}
+      onChange={(e) =>
+        handleRoleChange(member._id, e.target.value)
+      }
+      disabled={updatingMemberId === member._id}
+      className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs"
+    >
+      <option value="member">Member</option>
+      <option value="admin">Admin</option>
+    </select>
+  ) : (
+    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
+      {member.role}
+    </span>
+  )}
 
-                {member.status === "pending" && (
-                  <button
-                    type="button"
-                    onClick={() => handleResendInvitation(member._id)}
-                    disabled={resendingMemberId === member._id}
-                    className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {resendingMemberId === member._id
-                      ? "Sending..."
-                      : "Resend Invitation"}
-                  </button>
-                )}
-              </div>
+  <span
+    className={`rounded-full px-3 py-1 text-xs ${
+      member.status === "active"
+        ? "bg-green-100 text-green-700"
+        : "bg-yellow-100 text-yellow-700"
+    }`}
+  >
+    {member.status}
+  </span>
+
+  {member.status === "pending" && (
+    <button
+      type="button"
+      onClick={() => handleResendInvitation(member._id)}
+      disabled={resendingMemberId === member._id}
+      className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+    >
+      {resendingMemberId === member._id
+        ? "Sending..."
+        : "Resend Invitation"}
+    </button>
+  )}
+
+  {isOwner && member.role !== "owner" && member.status === "active" && (
+    <button
+      type="button"
+      onClick={() => handleRemoveMember(member)}
+      disabled={removingMemberId === member._id}
+      className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+    >
+      {removingMemberId === member._id
+        ? "Removing..."
+        : "Remove"}
+    </button>
+  )}
+
+</div>
+
 
               </div>
             ))}

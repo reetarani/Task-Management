@@ -523,6 +523,198 @@ const getTeamMembers = async (req, res) => {
 
 
 // ==================================
+// Update Team Member Role
+// ==================================
+const updateTeamMemberRole = async (req, res) => {
+  try {
+    const { id: teamId, memberId } = req.params;
+    const { role } = req.body;
+
+    // Validate IDs
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(memberId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or member ID"
+      });
+    }
+
+    // Validate requested role
+    if (!["admin", "member"].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Role must be admin or member"
+      });
+    }
+
+    // Check active team
+    const team = await Team.findOne({
+      _id: teamId,
+      isActive: true
+    });
+
+    if (!team) {
+      return res.status(404).json({
+        success: false,
+        message: "Team not found"
+      });
+    }
+
+    // Only the active team owner can change roles
+    const ownerMembership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      role: "owner",
+      status: "active"
+    });
+
+    if (!ownerMembership) {
+      return res.status(403).json({
+        success: false,
+        message: "Only the team owner can change member roles"
+      });
+    }
+
+    // Find target active member
+    const member = await TeamMember.findOne({
+      _id: memberId,
+      team: teamId,
+      status: "active"
+    });
+
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Active team member not found"
+      });
+    }
+
+    // Protect team owner
+    if (member.role === "owner") {
+      return res.status(403).json({
+        success: false,
+        message: "Team owner's role cannot be changed"
+      });
+    }
+
+    // Prevent unnecessary updates
+    if (member.role === role) {
+      return res.status(400).json({
+        success: false,
+        message: `Member already has the ${role} role`
+      });
+    }
+
+    member.role = role;
+    await member.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Member role updated to ${role} successfully`,
+      member
+    });
+
+  } catch (error) {
+    console.error("Update team member role error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update team member role"
+    });
+  }
+};
+
+// ==================================
+// Remove Team Member
+// ==================================
+const removeTeamMember = async (req, res) => {
+  try {
+    const { id: teamId, memberId } = req.params;
+
+    // Validate IDs
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(memberId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or member ID"
+      });
+    }
+
+    // Check active team
+    const team = await Team.findOne({
+      _id: teamId,
+      isActive: true
+    });
+
+    if (!team) {
+      return res.status(404).json({
+        success: false,
+        message: "Team not found"
+      });
+    }
+
+    // Only the active team owner can remove members
+    const ownerMembership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      role: "owner",
+      status: "active"
+    });
+
+    if (!ownerMembership) {
+      return res.status(403).json({
+        success: false,
+        message: "Only the team owner can remove members"
+      });
+    }
+
+    // Find the target active membership
+    const member = await TeamMember.findOne({
+      _id: memberId,
+      team: teamId,
+      status: "active"
+    });
+
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Active team member not found"
+      });
+    }
+
+    // Never allow removal of the owner
+    if (member.role === "owner") {
+      return res.status(403).json({
+        success: false,
+        message: "The team owner cannot be removed"
+      });
+    }
+
+    await TeamMember.deleteOne({
+      _id: member._id,
+      team: teamId
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Team member removed successfully"
+    });
+
+  } catch (error) {
+    console.error("Remove team member error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to remove team member"
+    });
+  }
+};
+
+// ==================================
 // Accept Team Invitation
 // ==================================
 
@@ -639,6 +831,8 @@ module.exports = {
   inviteTeamMember,
   resendTeamInvitation,
   getTeamMembers,
+  updateTeamMemberRole,
+  removeTeamMember,
   acceptTeamInvitation,
   getPendingInvitations
 };

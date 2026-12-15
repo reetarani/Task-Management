@@ -8,6 +8,8 @@ const {
   inviteTeamMember,
   resendTeamInvitation,
   getTeamMembers,
+  updateTeamMemberRole,
+  removeTeamMember,
   acceptTeamInvitation,
   getPendingInvitations
 } = require("../controllers/teamController");
@@ -40,10 +42,16 @@ router.post(
   protect,
   resendTeamInvitation
 );
-router.post(
-  "/:id/members/:memberId/resend",
+router.patch(
+  "/:id/members/:memberId/role",
   protect,
-  resendTeamInvitation
+  updateTeamMemberRole
+);
+
+router.delete(
+  "/:id/members/:memberId",
+  protect,
+  removeTeamMember
 );
 // Get team members
 router.get("/:id/members", protect, getTeamMembers);

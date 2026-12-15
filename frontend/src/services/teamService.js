@@ -91,3 +91,19 @@ export const permanentlyDeleteTeamTask = async (teamId, taskId) => {
   );
   return response.data;
 };
+export const updateTeamMemberRole = async (teamId, memberId, role) => {
+  const response = await api.patch(
+    `/teams/${teamId}/members/${memberId}/role`,
+    { role }
+  );
+
+  return response.data;
+};
+
+export const removeTeamMember = async (teamId, memberId) => {
+  const response = await api.delete(
+    `/teams/${teamId}/members/${memberId}`
+  );
+
+  return response.data;
+};

@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-
+import { useAuth } from "../context/AuthContext";
 import {
   DndContext,
   closestCorners,
@@ -290,7 +290,13 @@ function TaskCard({ task, onOpen }) {
 // Kanban Column
 // ==================================
 
-function KanbanColumn({ column, columnTasks, onTaskOpen, onAddTask }) {
+function KanbanColumn({
+  column,
+  columnTasks,
+  onTaskOpen,
+  onAddTask,
+  canManageTasks
+}) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id
   });
@@ -339,14 +345,16 @@ function KanbanColumn({ column, columnTasks, onTaskOpen, onAddTask }) {
       </div>
 
       {/* Add Task Button */}
-      <button
-        type="button"
-        onClick={() => onAddTask(column.id)}
-        className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
-      >
-        <Plus size={16} />
-        Add Task
-      </button>
+      {canManageTasks && (
+        <button
+          type="button"
+          onClick={() => onAddTask(column.id)}
+          className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+        >
+          <Plus size={16} />
+          Add Task
+        </button>
+      )}
 
       {/* Task Cards */}
       <SortableContext
@@ -996,6 +1004,7 @@ const handleMemberChange = (userId, checked) => {
 
 function TeamTaskBoard() {
   const { id: teamId } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [tasks, setTasks] = useState([]);
@@ -1006,6 +1015,14 @@ function TeamTaskBoard() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [createTaskStatus, setCreateTaskStatus] = useState(null);
 
+  const currentMembership = members.find(
+    (member) =>
+      String(member.user?._id) === String(user?.id) &&
+      member.status === "active"
+  );
+
+  const currentRole = currentMembership?.role;
+  const canManageTasks = ["owner", "admin"].includes(currentRole);
   const fetchBoardData = async () => {
     try {
       setLoading(true);
@@ -1302,6 +1319,7 @@ function TeamTaskBoard() {
                 columnTasks={columnTasks}
                 onTaskOpen={setSelectedTask}
                 onAddTask={setCreateTaskStatus}
+                canManageTasks={canManageTasks}
               />
             );
           })}
