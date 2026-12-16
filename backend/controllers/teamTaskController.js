@@ -6,6 +6,23 @@ const TeamMember = require("../models/TeamMember");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
 const { sendEmail } = require("../utils/emailService");
+const logActivity = require("../utils/activityLogger");
+
+// ==================================
+// Team Membership Permission Helper
+// ==================================
+
+const getActiveTeamMembership = async (teamId, userId) => {
+  return await TeamMember.findOne({
+    team: teamId,
+    user: userId,
+    status: "active"
+  });
+};
+
+const isTeamManager = (membership) => {
+  return ["owner", "admin"].includes(membership?.role);
+};
 
 // ==================================
 // Create Team Task
@@ -89,16 +106,22 @@ const createTeamTask = async (req, res) => {
     }
 
     // 7. Verify creator is an active team member
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active"
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
         message: "You are not an active team member"
+      });
+    }
+
+    if (!isTeamManager(membership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can create tasks"
       });
     }
 
@@ -160,6 +183,15 @@ const createTeamTask = async (req, res) => {
       team: teamId,
       createdBy: req.user.id,
       assignedTo: uniqueAssignees
+    });
+    await logActivity({
+      team: teamId,
+      task: task._id,
+      actor: req.user.id,
+      action: "task_created",
+      details: {
+        title: task.title,
+      },
     });
 
     // 11. Create notifications for assigned members
@@ -327,8 +359,8 @@ const getTeamTasks = async (req, res) => {
       team: teamId,
       isDeleted: false,
     })
-      .populate("createdBy", "username email")
-      .populate("assignedTo", "username email")
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email")
       .sort({ createdAt: -1 });
 
     // 5. Send response
@@ -417,12 +449,40 @@ const updateTeamTask = async (req, res) => {
       });
     }
 
-    // 5. Capture old values before updating
-    const previousAssigneeIds = task.assignedTo.map(
-      (id) => String(id)
-    );
+    // Members can update status only on tasks assigned to them.
+    // Owner/Admin can update all task fields.
+    if (!isTeamManager(membership)) {
+      const submittedFields = Object.keys(req.body || {});
+      const hasForbiddenField = submittedFields.some(
+        (field) => field !== "status"
+      );
+      const isAssignedToCurrentUser = task.assignedTo.some(
+        (assignedUserId) => String(assignedUserId) === String(req.user.id)
+      );
 
-    const previousStatus = task.status;
+      if (hasForbiddenField || !isAssignedToCurrentUser || status === undefined) {
+        return res.status(403).json({
+          success: false,
+          message: "Members can only change the status of tasks assigned to them.",
+        });
+      }
+    }
+
+    // 5. Capture old values before updating
+    // Capture original values before updating
+    const previousValues = {
+      title: task.title,
+      description: task.description,
+      status: task.status,
+      priority: task.priority,
+      dueDate: task.dueDate
+        ? new Date(task.dueDate).toISOString()
+        : null,
+      assignedTo: task.assignedTo.map((id) => String(id))
+    };
+
+const previousAssigneeIds = previousValues.assignedTo;
+const previousStatus = previousValues.status;
 
     // 6. Validate title
     if (title !== undefined) {
@@ -532,11 +592,82 @@ const updateTeamTask = async (req, res) => {
 
     // 12. Save task
     await task.save();
+    // Record task changes in Activity History
+      const changes = {};
 
-    // 13. Identify newly assigned members
-    const currentAssigneeIds = task.assignedTo.map(
-      (id) => String(id)
-    );
+      if (previousValues.title !== task.title) {
+        changes.title = {
+          from: previousValues.title,
+          to: task.title
+        };
+      }
+
+      if (previousValues.description !== task.description) {
+        changes.description = {
+          from: previousValues.description,
+          to: task.description
+        };
+      }
+
+      if (previousValues.status !== task.status) {
+        changes.status = {
+          from: previousValues.status,
+          to: task.status
+        };
+      }
+
+      if (previousValues.priority !== task.priority) {
+        changes.priority = {
+          from: previousValues.priority,
+          to: task.priority
+        };
+      }
+
+      const newDueDate = task.dueDate
+        ? new Date(task.dueDate).toISOString()
+        : null;
+
+      if (previousValues.dueDate !== newDueDate) {
+        changes.dueDate = {
+          from: previousValues.dueDate,
+          to: newDueDate
+        };
+      }
+
+      const currentAssigneeIds = task.assignedTo.map(
+        (id) => String(id)
+      );
+
+      if (
+        JSON.stringify(previousAssigneeIds.slice().sort()) !==
+        JSON.stringify(currentAssigneeIds.slice().sort())
+      ) {
+        changes.assignedTo = {
+          from: previousAssigneeIds,
+          to: currentAssigneeIds
+        };
+      }
+
+      if (Object.keys(changes).length > 0) {
+        let action = "task_updated";
+
+        if (changes.status && Object.keys(changes).length === 1) {
+          action = "task_status_changed";
+        } else if (
+          changes.assignedTo &&
+          Object.keys(changes).length === 1
+        ) {
+          action = "task_reassigned";
+        }
+
+        await logActivity({
+          team: teamId,
+          task: task._id,
+          actor: req.user.id,
+          action,
+          details: changes
+        });
+      }
 
     const newlyAssigned = currentAssigneeIds.filter(
       (id) => !previousAssigneeIds.includes(id)
@@ -692,6 +823,13 @@ const deleteTeamTask = async (req, res) => {
       });
     }
 
+    if (!isTeamManager(membership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can perform this action.",
+      });
+    }
+
     // 4. Find task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
@@ -711,6 +849,15 @@ const deleteTeamTask = async (req, res) => {
     task.deletedAt = new Date();
 
     await task.save();
+    await logActivity({
+      team: teamId,
+      task: task._id,
+      actor: req.user.id,
+      action: "task_deleted",
+      details: {
+        title: task.title,
+      },
+    });
 
     return res.status(200).json({
       success: true,
@@ -772,6 +919,13 @@ const restoreTeamTask = async (req, res) => {
       });
     }
 
+    if (!isTeamManager(membership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can perform this action.",
+      });
+    }
+
     // 4. Find deleted task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
@@ -791,11 +945,19 @@ const restoreTeamTask = async (req, res) => {
     task.deletedAt = null;
 
     await task.save();
-
+    await logActivity({
+      team: teamId,
+      task: task._id,
+      actor: req.user.id,
+      action: "task_restored",
+      details: {
+        title: task.title,
+      },
+    });
     // 6. Populate task details
     const restoredTask = await Task.findById(task._id)
-      .populate("createdBy", "username email")
-      .populate("assignedTo", "username email");
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email");
 
     return res.status(200).json({
       success: true,
@@ -852,13 +1014,20 @@ const getTeamTrash = async (req, res) => {
       });
     }
 
+    if (!isTeamManager(membership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can perform this action.",
+      });
+    }
+
     // 4. Get deleted team tasks
     const tasks = await Task.find({
       team: teamId,
       isDeleted: true,
     })
-      .populate("createdBy", "username email")
-      .populate("assignedTo", "username email")
+      .populate("createdBy", "name email")
+      .populate("assignedTo", "name email")
       .sort({ deletedAt: -1 });
 
     // 5. Return response
@@ -924,6 +1093,13 @@ const permanentlyDeleteTeamTask = async (req, res) => {
       });
     }
 
+    if (!isTeamManager(membership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can perform this action.",
+      });
+    }
+
     // 4. Find only a deleted task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
@@ -944,7 +1120,15 @@ const permanentlyDeleteTeamTask = async (req, res) => {
       team: teamId,
       isDeleted: true,
     });
-
+    await logActivity({
+      team: teamId,
+      task: task._id,
+      actor: req.user.id,
+      action: "task_permanently_deleted",
+      details: {
+        title: task.title,
+      },
+    });
     return res.status(200).json({
       success: true,
       message: "Team task permanently deleted",

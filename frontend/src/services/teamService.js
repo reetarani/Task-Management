@@ -107,3 +107,11 @@ export const removeTeamMember = async (teamId, memberId) => {
 
   return response.data;
 };
+
+export const getTaskActivity = async (teamId, taskId) => {
+  const response = await api.get(
+    `/activities/teams/${teamId}/tasks/${taskId}`
+  );
+
+  return response.data;
+};

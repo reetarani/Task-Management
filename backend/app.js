@@ -8,6 +8,7 @@ const taskRoutes = require("./routes/taskRoutes");
 const teamRoutes = require("./routes/teamRoutes");
 const teamTaskRoutes = require("./routes/teamTaskRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const activityRoutes = require("./routes/activityRoutes");
 
 const app = express();
 // Security middleware
@@ -38,6 +39,7 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/teams", teamRoutes);
 app.use("/api/teams", teamTaskRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/activities", activityRoutes);
 
 
 // Handle undefined routes

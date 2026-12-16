@@ -40,6 +40,7 @@ import {
   deleteTeamTask,
   getTeamMembers,
   getMyTeams,
+  getTaskActivity,
 } from "../services/teamService";
 
 import { useParams, Link, useNavigate } from "react-router-dom";
@@ -426,7 +427,9 @@ function TaskDetailsModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-
+  const [activities, setActivities] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -444,7 +447,27 @@ function TaskDetailsModal({
         : previous.assignedTo.filter((id) => id !== userId)
     }));
   };
+useEffect(() => {
+  const fetchActivity = async () => {
+    if (!task?._id || !teamId) return;
 
+    try {
+      setActivityLoading(true);
+      setActivityError("");
+
+      const response = await getTaskActivity(teamId, task._id);
+
+      setActivities(response.activities || []);
+    } catch (error) {
+      console.error("Failed to fetch task activity:", error);
+      setActivityError("Unable to load activity history.");
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  fetchActivity();
+}, [teamId, task?._id]);
   // Save task changes
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -518,6 +541,26 @@ function TaskDetailsModal({
       setDeleting(false);
     }
   };
+
+const formatAssignedMembers = (ids) => {
+  if (!ids || (Array.isArray(ids) && ids.length === 0)) {
+    return "Unassigned";
+  }
+
+  const idList = Array.isArray(ids)
+    ? ids
+    : String(ids).split(",").filter(Boolean);
+
+  return idList
+    .map((id) => {
+      const member = members.find(
+        (item) => String(item.user?._id) === String(id)
+      );
+
+      return member?.user?.name || "Team member";
+    })
+    .join(", ");
+};
 
   return (
     <div
@@ -728,6 +771,156 @@ function TaskDetailsModal({
 
           </div>
         </form>
+        
+        {/* Activity History */}
+        
+{/* Activity History */}
+<section className="border-t border-gray-200 bg-slate-50/70 px-5 py-6">
+  <div className="mb-5 flex items-center justify-between">
+    <div>
+      <h3 className="text-base font-bold text-gray-900">
+        Activity History
+      </h3>
+      <p className="mt-1 text-xs text-gray-500">
+        Recent updates and task changes
+      </p>
+    </div>
+
+    <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+      {activities.length} {activities.length === 1 ? "event" : "events"}
+    </span>
+  </div>
+
+  {activityLoading ? (
+    <p className="py-5 text-center text-sm text-gray-500">
+      Loading activity...
+    </p>
+  ) : activityError ? (
+    <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+      {activityError}
+    </p>
+  ) : activities.length === 0 ? (
+    <div className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center">
+      <Clock3 className="mx-auto mb-2 text-gray-400" size={25} />
+      <p className="text-sm font-medium text-gray-600">
+        No activity yet
+      </p>
+      <p className="mt-1 text-xs text-gray-400">
+        Task updates will appear here.
+      </p>
+    </div>
+  ) : (
+    <div className="relative space-y-5">
+      {activities.map((activity, index) => {
+        const actionLabels = {
+          task_created: "created this task",
+          task_updated: "updated this task",
+          task_status_changed: "changed the task status",
+          task_assigned: "assigned this task",
+          task_reassigned: "changed task assignments",
+          task_deleted: "moved this task to Trash",
+          task_restored: "restored this task",
+          task_permanently_deleted: "permanently deleted this task"
+        };
+
+        const actionIcons = {
+          task_created: Plus,
+          task_updated: Save,
+          task_status_changed: RefreshCw,
+          task_assigned: UserRound,
+          task_reassigned: Users,
+          task_deleted: Trash2,
+          task_restored: RefreshCw,
+          task_permanently_deleted: Trash2
+        };
+
+        const ActionIcon = actionIcons[activity.action] || Clock3;
+
+        return (
+          <div key={activity._id} className="relative flex gap-3">
+            {index !== activities.length - 1 && (
+              <div className="absolute left-4 top-9 h-full w-px bg-gray-200" />
+            )}
+
+            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-100 bg-white text-blue-600 shadow-sm">
+              <ActionIcon size={15} />
+            </div>
+
+            <div className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+              <p className="text-sm text-gray-800">
+                <span className="font-semibold">
+                  {activity.actor?.name || "Someone"}
+                </span>{" "}
+                {actionLabels[activity.action] ||
+                  activity.action?.replaceAll("_", " ")}
+              </p>
+
+              {activity.details &&
+                Object.entries(activity.details).map(([key, value]) => {
+                  const isChange =
+                    value !== null &&
+                    typeof value === "object" &&
+                    !Array.isArray(value) &&
+                    ("from" in value || "to" in value);
+
+                  return (
+                    <div
+                      key={key}
+                      className="mt-2 rounded-lg bg-gray-50 px-3 py-2"
+                    >
+                      <p className="text-xs font-semibold capitalize text-gray-500">
+                        {key.replaceAll("_", " ")}
+                      </p>
+
+                      {isChange ? (
+                        <p className="mt-1 text-xs text-gray-700">
+                          {key === "assignedTo"
+                            ? formatAssignedMembers(value.from)
+                            : String(value.from ?? "—")}
+
+                          <span className="mx-2 text-gray-400">
+                            →
+                          </span>
+
+                          <span className="font-semibold">
+                            {key === "assignedTo"
+                              ? formatAssignedMembers(value.to)
+                              : String(value.to ?? "—")}
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="mt-1 break-words text-xs text-gray-700">
+                          {Array.isArray(value)
+                            ? key === "assignedTo"
+                              ? formatAssignedMembers(value)
+                              : value.join(", ")
+                            : value && typeof value === "object"
+                              ? JSON.stringify(value)
+                              : String(value ?? "—")}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+
+              <p className="mt-3 text-[11px] text-gray-400">
+                {new Date(activity.createdAt).toLocaleString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit"
+                })}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+</section>
+
+
       </div>
     </div>
   );
@@ -1014,6 +1207,7 @@ function TeamTaskBoard() {
   const [error, setError] = useState("");
   const [selectedTask, setSelectedTask] = useState(null);
   const [createTaskStatus, setCreateTaskStatus] = useState(null);
+  const [successMessage, setSuccessMessage] = useState("");
 
   const currentMembership = members.find(
     (member) =>
@@ -1176,6 +1370,12 @@ function TeamTaskBoard() {
   const handleTaskCreated = (newTask) => {
     setTasks((previous) => [...previous, newTask]);
     setCreateTaskStatus(null);
+
+    setSuccessMessage("Task created successfully!");
+
+    window.setTimeout(() => {
+      setSuccessMessage("");
+    }, 3000);
   };
 
   const handleTaskSaved = (updatedTask) => {
@@ -1275,6 +1475,11 @@ function TeamTaskBoard() {
       {error && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {error}
+        </div>
+      )}
+      {successMessage && (
+        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm font-medium text-green-700">
+          {successMessage}
         </div>
       )}
 
