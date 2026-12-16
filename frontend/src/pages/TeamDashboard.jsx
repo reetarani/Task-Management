@@ -2,7 +2,19 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getTeamDashboard } from "../services/teamService";
-
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+} from "recharts";
 const TeamDashboard = () => {
   const { id: teamId } = useParams();
 
@@ -51,7 +63,12 @@ const TeamDashboard = () => {
 
   if (!dashboard) return null;
 
-  const { team, summary, priorityBreakdown } = dashboard;
+  const {
+  team,
+  summary,
+  priorityBreakdown,
+  teamPerformance,
+} = dashboard;
 
   const summaryCards = [
     { label: "Total Tasks", value: summary.totalTasks },
@@ -59,7 +76,17 @@ const TeamDashboard = () => {
     { label: "Pending", value: summary.pendingTasks },
     { label: "Overdue", value: summary.overdueTasks },
   ];
+  const statusData = [
+    { name: "To Do", value: summary.todoTasks, color: "#94A3B8" },
+    { name: "In Progress", value: summary.inProgressTasks, color: "#F59E0B" },
+    { name: "Completed", value: summary.completedTasks, color: "#22C55E" },
+  ];
 
+  const priorityData = [
+    { name: "High", tasks: priorityBreakdown.high },
+    { name: "Medium", tasks: priorityBreakdown.medium },
+    { name: "Low", tasks: priorityBreakdown.low },
+  ];
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="mx-auto max-w-7xl">
@@ -119,55 +146,143 @@ const TeamDashboard = () => {
           </div>
         </div>
 
-        {/* Task Status and Priority */}
+
+        {/* Charts: Task Status and Priority */}
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 
+          {/* Task Status Pie Chart */}
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-5 font-semibold text-gray-800">
-              Task Status
+              Task Status Overview
             </h2>
 
-            <div className="space-y-4">
-              <div className="flex justify-between">
-                <span className="text-gray-600">To Do</span>
-                <strong>{summary.todoTasks}</strong>
-              </div>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={statusData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={100}
+                  label
+                >
+                  {statusData.map((entry) => (
+                    <Cell
+                      key={entry.name}
+                      fill={entry.color}
+                    />
+                  ))}
+                </Pie>
 
-              <div className="flex justify-between">
-                <span className="text-gray-600">In Progress</span>
-                <strong>{summary.inProgressTasks}</strong>
-              </div>
-
-              <div className="flex justify-between">
-                <span className="text-gray-600">Completed</span>
-                <strong>{summary.completedTasks}</strong>
-              </div>
-            </div>
+                <Tooltip />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
           </div>
 
+          {/* Priority Bar Chart */}
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-5 font-semibold text-gray-800">
               Priority Breakdown
             </h2>
 
-            <div className="space-y-4">
-              <div className="flex justify-between">
-                <span className="text-gray-600">High Priority</span>
-                <strong>{priorityBreakdown.high}</strong>
-              </div>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart
+                data={priorityData}
+                margin={{ top: 10, right: 10, left: 0, bottom: 10 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
 
-              <div className="flex justify-between">
-                <span className="text-gray-600">Medium Priority</span>
-                <strong>{priorityBreakdown.medium}</strong>
-              </div>
+                <XAxis dataKey="name" />
 
-              <div className="flex justify-between">
-                <span className="text-gray-600">Low Priority</span>
-                <strong>{priorityBreakdown.low}</strong>
-              </div>
-            </div>
+                <YAxis allowDecimals={false} />
+
+                <Tooltip />
+
+                <Bar
+                  dataKey="tasks"
+                  name="Tasks"
+                  fill="#6366F1"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
 
+        </div>
+        {/* Team Performance */}
+        <div className="mt-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-5 text-lg font-semibold text-gray-800">
+            Team Performance
+          </h2>
+
+          {!teamPerformance || teamPerformance.length === 0 ? (
+            <p className="text-gray-500">
+              No team performance data available.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[650px] text-left">
+                <thead>
+                  <tr className="border-b bg-gray-50 text-sm text-gray-600">
+                    <th className="p-3">Team Member</th>
+                    <th className="p-3">Assigned</th>
+                    <th className="p-3">Completed</th>
+                    <th className="p-3">Pending</th>
+                    <th className="p-3">Completion</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {teamPerformance.map((member) => (
+                    <tr
+                      key={member.userId}
+                      className="border-b last:border-0 hover:bg-gray-50"
+                    >
+                      <td className="p-3">
+                        <p className="font-medium text-gray-800">
+                          {member.name || "Unknown"}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {member.email}
+                        </p>
+                      </td>
+
+                      <td className="p-3 font-medium">
+                        {member.assignedTasks}
+                      </td>
+
+                      <td className="p-3 text-green-600 font-medium">
+                        {member.completedTasks}
+                      </td>
+
+                      <td className="p-3 text-orange-600 font-medium">
+                        {member.pendingTasks}
+                      </td>
+
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-24 overflow-hidden rounded-full bg-gray-200">
+                            <div
+                              className="h-full rounded-full bg-blue-600"
+                              style={{
+                                width: `${member.completionRate}%`,
+                              }}
+                            />
+                          </div>
+
+                          <span className="text-sm font-medium text-gray-700">
+                            {member.completionRate}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

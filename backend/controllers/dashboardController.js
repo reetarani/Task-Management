@@ -49,7 +49,7 @@ const getTeamDashboard = async (req, res) => {
       team: teamId,
       isDeleted: false,
     })
-      .select("status priority dueDate")
+      .select("status priority dueDate assignedTo")
       .lean();
 
     // 5. Calculate summary counts
@@ -86,12 +86,51 @@ const getTeamDashboard = async (req, res) => {
 
     // 7. Priority breakdown
     const priorityBreakdown = {
-      high: tasks.filter((task) => task.priority === "high").length,
-      medium: tasks.filter((task) => task.priority === "medium").length,
-      low: tasks.filter((task) => task.priority === "low").length,
-    };
+        high: tasks.filter((task) => task.priority === "high").length,
+        medium: tasks.filter((task) => task.priority === "medium").length,
+        low: tasks.filter((task) => task.priority === "low").length,
+      };
+      // 8. Fetch active team members
+      const teamMembers = await TeamMember.find({
+        team: teamId,
+        status: "active",
+      })
+      .populate("user", "name email")
+      .lean();
+      // 9. Calculate individual member performance
+    const teamPerformance = teamMembers
+      .filter((member) => member.user)
+      .map((member) => {
+        const memberTasks = tasks.filter((task) =>
+          (task.assignedTo || []).some(
+            (userId) => String(userId) === String(member.user._id)
+          )
+        );
 
-    // 8. Return dashboard data
+        const assignedTasks = memberTasks.length;
+
+        const completed = memberTasks.filter(
+          (task) => task.status === "completed"
+        ).length;
+
+        const pending = assignedTasks - completed;
+
+        const completionRate =
+          assignedTasks === 0
+            ? 0
+            : Math.round((completed / assignedTasks) * 100);
+
+        return {
+          userId: member.user._id,
+          name: member.user.name,
+          email: member.user.email,
+          assignedTasks,
+          completedTasks: completed,
+          pendingTasks: pending,
+          completionRate,
+        };
+      });
+    // 10. Return dashboard data
     return res.status(200).json({
       success: true,
       team: {
@@ -108,6 +147,7 @@ const getTeamDashboard = async (req, res) => {
         completionRate,
       },
       priorityBreakdown,
+      teamPerformance,
     });
   } catch (error) {
     console.error("Get team dashboard error:", error);
