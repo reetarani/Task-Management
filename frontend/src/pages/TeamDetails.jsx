@@ -311,19 +311,27 @@ const handleRemoveMember = async (member) => {
         <p className="mt-1 text-gray-500">
           Manage members and collaborate on team tasks.
         </p>
-        <div className="mt-4">
-        <Link
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            to={`/teams/${id}/dashboard`}
+            className="inline-flex items-center rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700"
+          >
+            Team Dashboard
+          </Link>
+
+          <Link
+            to={`/teams/${id}/board`}
+            className="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Team Task Board
+          </Link>
+
+          <Link
             to={`/teams/${id}/trash`}
-            className="inline-flex items-center rounded-lg bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
-        >
+            className="inline-flex items-center rounded-lg bg-red-100 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-200"
+          >
             View Team Trash
-        </Link>
-        <Link
-        to={`/teams/${id}/board`}
-        className="ml-2 inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-        Team Task Board
-        </Link>
+          </Link>
         </div>
       </div>
       

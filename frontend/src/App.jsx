@@ -16,6 +16,7 @@ import TeamTrash from "./pages/TeamTrash";
 import TeamTaskBoard from "./pages/TeamTaskBoard";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import TeamDashboard from "./pages/TeamDashboard";
 function App() {
     return (
         <BrowserRouter>
@@ -40,6 +41,7 @@ function App() {
                         <Route path="/teams/:id" element={<TeamDetails />} />
                         <Route path="/teams/:id/trash" element={<TeamTrash />} />
                         <Route path="/teams/:id/board" element={<TeamTaskBoard />} />
+                        <Route path="/teams/:id/dashboard" element={<TeamDashboard />} />
                     </Route>
                 </Route>
             </Routes>

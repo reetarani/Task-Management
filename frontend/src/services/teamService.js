@@ -115,3 +115,7 @@ export const getTaskActivity = async (teamId, taskId) => {
 
   return response.data;
 };
+export const getTeamDashboard = async (teamId) => {
+  const response = await api.get(`/dashboard/teams/${teamId}`);
+  return response.data;
+};
