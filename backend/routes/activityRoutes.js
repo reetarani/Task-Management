@@ -5,13 +5,15 @@ const router = express.Router();
 const { protect } = require("../middleware/authMiddleware");
 const {
   getTaskActivity,
+  getPersonalActivity,
 } = require("../controllers/activityController");
 
 // Get activity history for a team task
+// Get personal activity history
 router.get(
-  "/teams/:id/tasks/:taskId",
+  "/personal",
   protect,
-  getTaskActivity
+  getPersonalActivity
 );
 
 module.exports = router;

@@ -1,11 +1,26 @@
 
 import { useEffect, useState } from "react";
 import { getDashboardTasks } from "../services/taskService";
-
+import { getPersonalActivity } from "../services/activityService";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+} from "recharts";
 function Dashboard() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [activities, setActivities] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(true);
 
   // Fetch dashboard tasks
   useEffect(() => {
@@ -29,7 +44,20 @@ function Dashboard() {
 
     fetchTasks();
   }, []);
+useEffect(() => {
+  const fetchActivities = async () => {
+    try {
+      const response = await getPersonalActivity();
+      setActivities(response.activities || []);
+    } catch (error) {
+      console.error("Failed to fetch recent activity:", error);
+    } finally {
+      setActivityLoading(false);
+    }
+  };
 
+  fetchActivities();
+}, []);
   // Calculate task statistics
   const totalTasks = tasks.length;
 
@@ -44,7 +72,49 @@ function Dashboard() {
   const inProgressTasks = tasks.filter(
     (task) => task.status === "in-progress"
   ).length;
+  const overdueTasks = tasks.filter(
+    (task) =>
+      task.dueDate &&
+      new Date(task.dueDate) < new Date() &&
+      task.status !== "completed"
+  ).length;
 
+  const completionRate =
+    totalTasks === 0
+      ? 0
+      : Math.round((completedTasks / totalTasks) * 100);
+  const statusData = [
+  { name: "To Do", value: pendingTasks, color: "#94A3B8" },
+  { name: "In Progress", value: inProgressTasks, color: "#F59E0B" },
+  { name: "Completed", value: completedTasks, color: "#22C55E" },
+];
+
+  const priorityData = [
+    {
+      name: "High",
+      tasks: tasks.filter((task) => task.priority === "high").length,
+    },
+    {
+      name: "Medium",
+      tasks: tasks.filter((task) => task.priority === "medium").length,
+    },
+    {
+      name: "Low",
+      tasks: tasks.filter((task) => task.priority === "low").length,
+    },
+  ];
+  const upcomingTasks = tasks
+  .filter((task) => {
+    if (!task.dueDate || task.isDeleted || task.status === "completed") {
+      return false;
+    }
+
+    return true;
+  })
+  .sort(
+    (a, b) => new Date(a.dueDate) - new Date(b.dueDate)
+  )
+  .slice(0, 5);
   const statistics = [
     {
       title: "Total Tasks",
@@ -65,6 +135,11 @@ function Dashboard() {
       title: "In Progress",
       count: inProgressTasks,
       color: "bg-purple-100 text-purple-700"
+    },
+    {
+      title: "Overdue",
+      count: overdueTasks,
+      color: "bg-red-100 text-red-700"
     }
   ];
 
@@ -91,7 +166,7 @@ function Dashboard() {
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 
         {statistics.map((item) => (
           <div
@@ -109,7 +184,147 @@ function Dashboard() {
         ))}
 
       </div>
+      {/* Completion Rate */}
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <div className="mb-3 flex justify-between">
+          <h3 className="font-semibold text-gray-800">
+            Task Completion Rate
+          </h3>
+          <span className="font-bold text-blue-600">
+            {completionRate}%
+          </span>
+        </div>
 
+        <div className="h-3 overflow-hidden rounded-full bg-gray-200">
+          <div
+            className="h-full rounded-full bg-blue-600 transition-all"
+            style={{ width: `${completionRate}%` }}
+          />
+        </div>
+      </div>
+      {/* Task Status and Priority Charts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+
+        {/* Task Status Pie Chart */}
+        <div className="rounded-xl bg-white p-6 shadow-sm">
+          <h3 className="mb-5 font-semibold text-gray-800">
+            Task Status Overview
+          </h3>
+
+          <ResponsiveContainer width="100%" height={300}>
+            <PieChart>
+              <Pie
+                data={statusData}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                outerRadius={100}
+                label
+              >
+                {statusData.map((entry) => (
+                  <Cell key={entry.name} fill={entry.color} />
+                ))}
+              </Pie>
+              <Tooltip />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Priority Bar Chart */}
+        <div className="rounded-xl bg-white p-6 shadow-sm">
+          <h3 className="mb-5 font-semibold text-gray-800">
+            Priority Breakdown
+          </h3>
+
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={priorityData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis allowDecimals={false} />
+              <Tooltip />
+              <Bar
+                dataKey="tasks"
+                name="Tasks"
+                fill="#6366F1"
+                radius={[6, 6, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+      </div>
+      {/* Upcoming Deadlines */}
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <h3 className="mb-4 text-lg font-semibold text-gray-800">
+          Upcoming Deadlines
+        </h3>
+
+        {upcomingTasks.length === 0 ? (
+          <p className="py-5 text-center text-gray-500">
+            No upcoming deadlines found.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {upcomingTasks.map((task) => {
+              const dueDate = new Date(task.dueDate);
+              const today = new Date();
+
+              today.setHours(0, 0, 0, 0);
+
+              const deadline = new Date(dueDate);
+              deadline.setHours(0, 0, 0, 0);
+
+              const daysRemaining = Math.ceil(
+                (deadline - today) / (1000 * 60 * 60 * 24)
+              );
+
+              const isOverdue = daysRemaining < 0;
+              const isDueToday = daysRemaining === 0;
+
+              return (
+                <div
+                  key={task._id}
+                  className="flex flex-col justify-between gap-3 rounded-lg border p-4 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <h4 className="font-medium text-gray-800">
+                      {task.title}
+                    </h4>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                      Due: {dueDate.toLocaleDateString()}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-medium capitalize text-purple-700">
+                      {task.priority}
+                    </span>
+
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        isOverdue
+                          ? "bg-red-100 text-red-700"
+                          : isDueToday
+                          ? "bg-yellow-100 text-yellow-700"
+                          : "bg-green-100 text-green-700"
+                      }`}
+                    >
+                      {isOverdue
+                        ? `${Math.abs(daysRemaining)} days overdue`
+                        : isDueToday
+                        ? "Due today"
+                        : `${daysRemaining} days left`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {/* Recent Tasks */}
       <div className="rounded-xl bg-white p-5 shadow-sm">
 
@@ -164,6 +379,70 @@ function Dashboard() {
           </div>
         )}
 
+      </div>
+
+      {/* Recent Activity */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-lg font-semibold text-gray-800">
+            Recent Activity
+          </h2>
+          <span className="text-sm text-gray-500">
+            Latest updates
+          </span>
+        </div>
+
+        {activityLoading ? (
+          <p className="text-sm text-gray-500">Loading activity...</p>
+        ) : activities.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No recent activity yet.
+          </p>
+        ) : (
+          <div className="space-y-5">
+            {activities.map((activity) => {
+              const actionLabels = {
+                task_created: "created a task",
+                task_updated: "updated a task",
+                task_status_changed: "changed task status",
+                task_assigned: "assigned a task",
+                task_reassigned: "reassigned a task",
+                task_deleted: "moved a task to trash",
+                task_restored: "restored a task",
+                task_permanently_deleted: "permanently deleted a task",
+              };
+
+              return (
+                <div key={activity._id} className="flex gap-3">
+                  <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <span className="text-sm font-semibold">
+                      {(activity.actor?.name || "U").charAt(0).toUpperCase()}
+                    </span>
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-gray-700">
+                      <span className="font-semibold">
+                        {activity.actor?.name || "You"}
+                      </span>{" "}
+                      {actionLabels[activity.action] || "updated a task"}
+                    </p>
+
+                    <p className="text-sm text-gray-500 truncate mt-1">
+                      {activity.details?.title ||
+                        activity.task?.title ||
+                        "Task"}
+                    </p>
+
+                    <p className="text-xs text-gray-400 mt-1">
+                      {new Date(activity.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
     </div>

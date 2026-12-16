@@ -1,12 +1,12 @@
-
 const Activity = require("../models/Activity");
 
 const logActivity = async ({
-  team,
+  team = null,
   task,
   actor,
   action,
   details = {},
+  scope = team ? "team" : "personal",
 }) => {
   try {
     await Activity.create({
@@ -15,9 +15,9 @@ const logActivity = async ({
       actor,
       action,
       details,
+      scope,
     });
   } catch (error) {
-    // Activity logging should not break the main task operation.
     console.error("Activity logging failed:", error.message);
   }
 };

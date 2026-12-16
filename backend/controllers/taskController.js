@@ -1,5 +1,6 @@
 
 const Task = require("../models/Task");
+const logActivity = require("../utils/activityLogger");
 
 // ==================================
 // Create Task
@@ -107,8 +108,17 @@ const createTask = async (req, res) => {
             dueDate: parsedDueDate,
             user: req.user.id
         });
-
-        // 8. Return response
+        // 8. Log task creation activity
+        await logActivity({
+            task: task._id,
+            actor: req.user.id,
+            action: "task_created",
+            scope: "personal",
+            details: {
+                title: task.title,
+            },
+        });
+        // 9. Return response
         return res.status(201).json({
             success: true,
             message: "Task created successfully",
@@ -492,8 +502,21 @@ const updateTask = async (req, res) => {
                 message: "Task not found"
             });
         }
-
-        // 11. Return updated task
+        // 11. Log task update activity
+        await logActivity({
+            task: task._id,
+            actor: req.user.id,
+            action:
+                req.body.status !== undefined
+                    ? "task_status_changed"
+                    : "task_updated",
+            scope: "personal",
+            details: {
+                title: task.title,
+                updatedFields: Object.keys(req.body),
+            },
+        });
+        // 12. Return updated task
         return res.status(200).json({
             success: true,
             message: "Task updated successfully",
@@ -644,7 +667,15 @@ const deleteTask = async (req, res) => {
         message: "Task not found"
       });
     }
-
+    await logActivity({
+        task: task._id,
+        actor: req.user.id,
+        action: "task_deleted",
+        scope: "personal",
+        details: {
+            title: task.title,
+        },
+    });
     return res.status(200).json({
       success: true,
       message: "Task moved to trash"
@@ -810,7 +841,15 @@ const restoreTask = async (req, res) => {
         message: "Deleted task not found"
       });
     }
-
+    await logActivity({
+        task: task._id,
+        actor: req.user.id,
+        action: "task_restored",
+        scope: "personal",
+        details: {
+            title: task.title,
+        },
+    });
     return res.status(200).json({
       success: true,
       message: "Task restored successfully",
@@ -844,7 +883,15 @@ const permanentlyDeleteTask = async (req, res) => {
         message: "Deleted task not found"
       });
     }
-
+    await logActivity({
+        task: task._id,
+        actor: req.user.id,
+        action: "task_permanently_deleted",
+        scope: "personal",
+        details: {
+            title: task.title,
+        },
+    });
     return res.status(200).json({
       success: true,
       message: "Task permanently deleted"

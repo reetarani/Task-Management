@@ -56,7 +56,33 @@ const getTaskActivity = async (req, res) => {
     });
   }
 };
+// Get personal activity history
+const getPersonalActivity = async (req, res) => {
+  try {
+    const activities = await Activity.find({
+      actor: req.user.id,
+      scope: "personal",
+    })
+      .populate("actor", "name email")
+      .populate("task", "title")
+      .sort({ createdAt: -1 })
+      .limit(20);
 
+    return res.status(200).json({
+      success: true,
+      count: activities.length,
+      activities,
+    });
+  } catch (error) {
+    console.error("Get personal activity error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch personal activity",
+    });
+  }
+};
 module.exports = {
   getTaskActivity,
+  getPersonalActivity,
 };

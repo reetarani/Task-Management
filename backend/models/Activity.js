@@ -6,7 +6,15 @@ const activitySchema = new mongoose.Schema(
     team: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Team",
-      required: true,
+      default: null,
+      index: true,
+    },
+
+    // Personal or team activity
+    scope: {
+      type: String,
+      enum: ["personal", "team"],
+      default: "team",
       index: true,
     },
 
@@ -48,10 +56,8 @@ const activitySchema = new mongoose.Schema(
   }
 );
 
-// Retrieve a task's activity history, newest first.
 activitySchema.index({ task: 1, createdAt: -1 });
-
-// Retrieve team activity, newest first.
 activitySchema.index({ team: 1, createdAt: -1 });
+activitySchema.index({ actor: 1, scope: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Activity", activitySchema);
