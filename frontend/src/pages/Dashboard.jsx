@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { getDashboardTasks } from "../services/taskService";
 import { getPersonalActivity } from "../services/activityService";
+import { useNavigate } from "react-router-dom";
 import {
   ResponsiveContainer,
   PieChart,
@@ -21,6 +22,7 @@ function Dashboard() {
   const [error, setError] = useState("");
   const [activities, setActivities] = useState([]);
   const [activityLoading, setActivityLoading] = useState(true);
+  const navigate = useNavigate();
 
   // Fetch dashboard tasks
   useEffect(() => {
@@ -380,18 +382,28 @@ useEffect(() => {
         )}
 
       </div>
-
+      
       {/* Recent Activity */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">        
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold text-gray-800">
             Recent Activity
           </h2>
-          <span className="text-sm text-gray-500">
-            Latest updates
-          </span>
-        </div>
 
+          <div className="flex items-center gap-4">
+            <span className="text-sm text-gray-500">
+              Latest {activities.length} updates
+            </span>
+
+            <button
+              type="button"
+              onClick={() => navigate("/activity-history")}
+              className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
+            >
+              View All →
+            </button>
+          </div>
+        </div>
         {activityLoading ? (
           <p className="text-sm text-gray-500">Loading activity...</p>
         ) : activities.length === 0 ? (
@@ -401,41 +413,96 @@ useEffect(() => {
         ) : (
           <div className="space-y-5">
             {activities.map((activity) => {
-              const actionLabels = {
-                task_created: "created a task",
-                task_updated: "updated a task",
-                task_status_changed: "changed task status",
-                task_assigned: "assigned a task",
-                task_reassigned: "reassigned a task",
-                task_deleted: "moved a task to trash",
-                task_restored: "restored a task",
-                task_permanently_deleted: "permanently deleted a task",
+              const actionConfig = {
+                task_created: {
+                  label: "Created",
+                  icon: "＋",
+                  color: "bg-green-100 text-green-700",
+                },
+                task_updated: {
+                  label: "Updated",
+                  icon: "✎",
+                  color: "bg-blue-100 text-blue-700",
+                },
+                task_status_changed: {
+                  label: "Status changed",
+                  icon: "↻",
+                  color: "bg-amber-100 text-amber-700",
+                },
+                task_assigned: {
+                  label: "Assigned",
+                  icon: "✓",
+                  color: "bg-purple-100 text-purple-700",
+                },
+                task_reassigned: {
+                  label: "Reassigned",
+                  icon: "⇄",
+                  color: "bg-indigo-100 text-indigo-700",
+                },
+                task_deleted: {
+                  label: "Moved to trash",
+                  icon: "⌫",
+                  color: "bg-red-100 text-red-700",
+                },
+                task_restored: {
+                  label: "Restored",
+                  icon: "↶",
+                  color: "bg-teal-100 text-teal-700",
+                },
+                task_permanently_deleted: {
+                  label: "Permanently deleted",
+                  icon: "×",
+                  color: "bg-red-100 text-red-700",
+                },
+              };
+
+              const config = actionConfig[activity.action] || {
+                label: "Updated",
+                icon: "•",
+                color: "bg-gray-100 text-gray-700",
               };
 
               return (
                 <div key={activity._id} className="flex gap-3">
-                  <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                    <span className="text-sm font-semibold">
-                      {(activity.actor?.name || "U").charAt(0).toUpperCase()}
-                    </span>
+                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 font-semibold">
+                    {(activity.actor?.name || "U")
+                      .charAt(0)
+                      .toUpperCase()}
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-gray-700">
-                      <span className="font-semibold">
-                        {activity.actor?.name || "You"}
-                      </span>{" "}
-                      {actionLabels[activity.action] || "updated a task"}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm text-gray-700">
+                        <span className="font-semibold">
+                          {activity.actor?.name || "You"}
+                        </span>
+                      </p>
 
-                    <p className="text-sm text-gray-500 truncate mt-1">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${config.color}`}
+                      >
+                        <span>{config.icon}</span>
+                        {config.label}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-gray-600 mt-1 truncate">
                       {activity.details?.title ||
                         activity.task?.title ||
                         "Task"}
                     </p>
 
                     <p className="text-xs text-gray-400 mt-1">
-                      {new Date(activity.createdAt).toLocaleString()}
+                      {new Date(activity.createdAt).toLocaleString(
+                        "en-IN",
+                        {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        }
+                      )}
                     </p>
                   </div>
                 </div>
@@ -444,6 +511,7 @@ useEffect(() => {
           </div>
         )}
       </div>
+
 
     </div>
   );

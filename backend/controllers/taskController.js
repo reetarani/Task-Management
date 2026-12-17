@@ -479,7 +479,50 @@ const updateTask = async (req, res) => {
             updates.position = position;
         }
 
-        // 9. Update only the logged-in user's active task
+        // 9. Find the existing task before updating
+        const existingTask = await Task.findOne({
+            _id: req.params.id,
+            user: req.user.id,
+            isDeleted: false
+        });
+
+        if (!existingTask) {
+            return res.status(404).json({
+                success: false,
+                message: "Task not found"
+            });
+        }
+
+        // 10. Identify fields whose values actually changed
+        const changedFields = Object.keys(updates).filter((field) => {
+            const oldValue = existingTask[field];
+            const newValue = updates[field];
+
+            if (field === "dueDate") {
+                const oldDate = oldValue
+                    ? new Date(oldValue).getTime()
+                    : null;
+
+                const newDate = newValue
+                    ? new Date(newValue).getTime()
+                    : null;
+
+                return oldDate !== newDate;
+            }
+
+            return oldValue !== newValue;
+        });
+
+        // 11. Avoid logging when nothing changed
+        if (changedFields.length === 0) {
+            return res.status(200).json({
+                success: true,
+                message: "No changes detected",
+                task: existingTask
+            });
+        }
+
+        // 12. Update the task
         const task = await Task.findOneAndUpdate(
             {
                 _id: req.params.id,
@@ -495,33 +538,34 @@ const updateTask = async (req, res) => {
             }
         );
 
-        // 10. Check whether task exists
         if (!task) {
             return res.status(404).json({
                 success: false,
                 message: "Task not found"
             });
         }
-        // 11. Log task update activity
+
+        // 13. Log the correct activity
         await logActivity({
             task: task._id,
             actor: req.user.id,
-            action:
-                req.body.status !== undefined
-                    ? "task_status_changed"
-                    : "task_updated",
+            action: changedFields.includes("status")
+                ? "task_status_changed"
+                : "task_updated",
             scope: "personal",
             details: {
                 title: task.title,
-                updatedFields: Object.keys(req.body),
-            },
+                updatedFields: changedFields
+            }
         });
-        // 12. Return updated task
+
+        // 14. Return updated task
         return res.status(200).json({
             success: true,
             message: "Task updated successfully",
             task
         });
+
 
     } catch (error) {
         console.error("Update task error:", error);
