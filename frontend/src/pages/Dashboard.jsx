@@ -1,8 +1,15 @@
 
 import { useEffect, useState } from "react";
-import { getDashboardTasks } from "../services/taskService";
-import { getPersonalActivity } from "../services/activityService";
 import { useNavigate } from "react-router-dom";
+
+import { getDashboardOverview } from "../services/taskService";
+import {
+  getPersonalActivity,
+  getTeamActivity,
+} from "../services/activityService";
+import { getMyTeams } from "../services/teamService";
+import ActivityItem from "../components/ActivityItem";
+
 import {
   ResponsiveContainer,
   PieChart,
@@ -16,502 +23,709 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
+
+const STATUS_COLORS = {
+  todo: "#94A3B8",
+  "in-progress": "#F59E0B",
+  completed: "#10B981",
+};
+
+const formatDate = (date) => {
+  if (!date) return "No due date";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const getPriorityStyle = (priority) => {
+  switch (priority) {
+    case "high":
+      return "bg-rose-100 text-rose-700";
+    case "medium":
+      return "bg-amber-100 text-amber-700";
+    default:
+      return "bg-emerald-100 text-emerald-700";
+  }
+};
+
+const getStatusStyle = (status) => {
+  switch (status) {
+    case "completed":
+      return "bg-emerald-100 text-emerald-700";
+    case "in-progress":
+      return "bg-blue-100 text-blue-700";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
+};
+
 function Dashboard() {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [dashboard, setDashboard] = useState(null);
   const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [activityLoading, setActivityLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const navigate = useNavigate();
 
-  // Fetch dashboard tasks
   useEffect(() => {
-    const fetchTasks = async () => {
+    let isMounted = true;
+
+    const fetchDashboard = async () => {
       try {
         setLoading(true);
         setError("");
 
-        const response = await getDashboardTasks();
+        const response = await getDashboardOverview();
 
-        setTasks(response.tasks);
+        if (!response.success) {
+          throw new Error("Unable to load dashboard data");
+        }
+
+        if (isMounted) {
+          setDashboard(response);
+        }
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-          "Unable to load dashboard data"
-        );
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+              err.message ||
+              "Unable to load dashboard data"
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchTasks();
+    fetchDashboard();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
-useEffect(() => {
-  const fetchActivities = async () => {
-    try {
-      const response = await getPersonalActivity();
-      setActivities(response.activities || []);
-    } catch (error) {
-      console.error("Failed to fetch recent activity:", error);
-    } finally {
-      setActivityLoading(false);
-    }
-  };
 
-  fetchActivities();
-}, []);
-  // Calculate task statistics
-  const totalTasks = tasks.length;
+  // Load personal and active-team activity
+  useEffect(() => {
+    let isMounted = true;
 
-  const completedTasks = tasks.filter(
-    (task) => task.status === "completed"
-  ).length;
+    const fetchActivities = async () => {
+      try {
+        setActivityLoading(true);
 
-  const pendingTasks = tasks.filter(
-    (task) => task.status === "todo"
-  ).length;
+        const [personalResult, teamsResult] = await Promise.allSettled([
+          getPersonalActivity({ page: 1, limit: 10 }),
+          getMyTeams(),
+        ]);
 
-  const inProgressTasks = tasks.filter(
-    (task) => task.status === "in-progress"
-  ).length;
-  const overdueTasks = tasks.filter(
-    (task) =>
-      task.dueDate &&
-      new Date(task.dueDate) < new Date() &&
-      task.status !== "completed"
-  ).length;
+        const personalActivities =
+          personalResult.status === "fulfilled"
+            ? personalResult.value.activities || []
+            : [];
 
-  const completionRate =
-    totalTasks === 0
-      ? 0
-      : Math.round((completedTasks / totalTasks) * 100);
-  const statusData = [
-  { name: "To Do", value: pendingTasks, color: "#94A3B8" },
-  { name: "In Progress", value: inProgressTasks, color: "#F59E0B" },
-  { name: "Completed", value: completedTasks, color: "#22C55E" },
-];
+        const teams =
+          teamsResult.status === "fulfilled"
+            ? teamsResult.value.teams || []
+            : [];
 
-  const priorityData = [
-    {
-      name: "High",
-      tasks: tasks.filter((task) => task.priority === "high").length,
-    },
-    {
-      name: "Medium",
-      tasks: tasks.filter((task) => task.priority === "medium").length,
-    },
-    {
-      name: "Low",
-      tasks: tasks.filter((task) => task.priority === "low").length,
-    },
-  ];
-  const upcomingTasks = tasks
-  .filter((task) => {
-    if (!task.dueDate || task.isDeleted || task.status === "completed") {
-      return false;
-    }
+        const activeTeams = teams.filter(
+          (team) => team.isActive === true
+        );
 
-    return true;
-  })
-  .sort(
-    (a, b) => new Date(a.dueDate) - new Date(b.dueDate)
-  )
-  .slice(0, 5);
-  const statistics = [
-    {
-      title: "Total Tasks",
-      count: totalTasks,
-      color: "bg-blue-100 text-blue-700"
-    },
-    {
-      title: "Completed",
-      count: completedTasks,
-      color: "bg-green-100 text-green-700"
-    },
-    {
-      title: "Pending",
-      count: pendingTasks,
-      color: "bg-yellow-100 text-yellow-700"
-    },
-    {
-      title: "In Progress",
-      count: inProgressTasks,
-      color: "bg-purple-100 text-purple-700"
-    },
-    {
-      title: "Overdue",
-      count: overdueTasks,
-      color: "bg-red-100 text-red-700"
-    }
-  ];
+        const teamActivityResults = await Promise.allSettled(
+          activeTeams.map((team) =>
+            getTeamActivity(team._id, {
+              page: 1,
+              limit: 10,
+            })
+          )
+        );
+
+        const teamActivities = teamActivityResults.flatMap((result) =>
+          result.status === "fulfilled"
+            ? result.value.activities || []
+            : []
+        );
+
+        const combinedActivities = [
+          ...personalActivities,
+          ...teamActivities,
+        ];
+
+        // Avoid duplicate activity records
+        const uniqueActivities = Array.from(
+          new Map(
+            combinedActivities.map((activity) => [
+              activity._id,
+              activity,
+            ])
+          ).values()
+        );
+
+        uniqueActivities.sort(
+          (a, b) =>
+            new Date(b.createdAt) - new Date(a.createdAt)
+        );
+
+        if (isMounted) {
+          setActivities(uniqueActivities.slice(0, 10));
+        }
+      } catch (err) {
+        console.error("Activity loading failed:", err);
+      } finally {
+        if (isMounted) {
+          setActivityLoading(false);
+        }
+      }
+    };
+
+    fetchActivities();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   if (loading) {
-    return <p className="text-gray-600">Loading dashboard...</p>;
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <p className="text-sm font-medium text-slate-500">
+          Loading your TaskFlow dashboard...
+        </p>
+      </div>
+    );
   }
 
   if (error) {
-    return <p className="text-red-600">{error}</p>;
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-700">
+        <p className="font-semibold">Dashboard loading failed</p>
+        <p className="mt-1 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-4 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white"
+        >
+          Try Again
+        </button>
+      </div>
+    );
   }
 
-  return (
-    <div className="space-y-6">
+  const summary = dashboard?.summary || {};
+  const tasks = dashboard?.tasks || [];
+  const todayTasks = dashboard?.todayTasks || [];
+  const upcomingTasks = dashboard?.upcomingTasks || [];
+  const priorityBreakdown = dashboard?.priorityBreakdown || {};
 
-      {/* Dashboard Heading */}
-      <div>
-        <h2 className="text-2xl font-bold text-gray-800">
-          Dashboard Overview
-        </h2>
+  const totalTasks = summary.totalTasks || 0;
+  const completedTasks = summary.completedTasks || 0;
+  const pendingTasks = summary.pendingTasks || 0;
+  const inProgressTasks = summary.inProgressTasks || 0;
+  const overdueTasks = summary.overdueTasks || 0;
+  const completionRate = summary.completionRate || 0;
 
-        <p className="mt-1 text-gray-500">
-          Track and manage your tasks from one place.
-        </p>
+  const statusData = [
+    {
+      name: "To Do",
+      value: summary.todoTasks || 0,
+      color: STATUS_COLORS.todo,
+    },
+    {
+      name: "In Progress",
+      value: inProgressTasks,
+      color: STATUS_COLORS["in-progress"],
+    },
+    {
+      name: "Completed",
+      value: completedTasks,
+      color: STATUS_COLORS.completed,
+    },
+  ];
+
+  const priorityData = [
+    { name: "High", tasks: priorityBreakdown.high || 0 },
+    { name: "Medium", tasks: priorityBreakdown.medium || 0 },
+    { name: "Low", tasks: priorityBreakdown.low || 0 },
+  ];
+
+  const statistics = [
+  {
+    title: "Total Tasks",
+    value: totalTasks,
+    subtitle: "Personal + assigned team tasks",
+    icon: "▤",
+    color: "border-indigo-500",
+    iconColor: "bg-indigo-100 text-indigo-600",
+    cardBg: "from-indigo-50 to-white",
+  },
+  {
+    title: "Completed",
+    value: completedTasks,
+    subtitle: "Successfully finished",
+    icon: "✓",
+    color: "border-emerald-500",
+    iconColor: "bg-emerald-100 text-emerald-600",
+    cardBg: "from-emerald-50 to-white",
+  },
+  {
+    title: "To Do",
+    value: pendingTasks,
+    subtitle: "Waiting to start",
+    icon: "◷",
+    color: "border-amber-500",
+    iconColor: "bg-amber-100 text-amber-600",
+    cardBg: "from-amber-50 to-white",
+  },
+  {
+    title: "In Progress",
+    value: inProgressTasks,
+    subtitle: "Currently working",
+    icon: "↗",
+    color: "border-blue-500",
+    iconColor: "bg-blue-100 text-blue-600",
+    cardBg: "from-blue-50 to-white",
+  },
+  {
+    title: "Overdue",
+    value: overdueTasks,
+    subtitle: "Past due date",
+    icon: "!",
+    color: "border-rose-500",
+    iconColor: "bg-rose-100 text-rose-600",
+    cardBg: "from-rose-50 to-white",
+  },
+];
+
+  const renderTaskCard = (task, index) => (
+    <div
+      key={task._id}
+      className={`rounded-xl border p-4 transition hover:-translate-y-0.5 hover:shadow-md ${
+        index % 3 === 0
+          ? "border-indigo-100 bg-indigo-50/60"
+          : index % 3 === 1
+          ? "border-amber-100 bg-amber-50/60"
+          : "border-emerald-100 bg-emerald-50/60"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="truncate text-sm font-semibold text-slate-800">
+            {task.title}
+          </h4>
+
+          <p className="mt-1 text-xs text-slate-500">
+            {task.taskType === "team"
+              ? task.team?.name || "Team task"
+              : "Personal task"}
+          </p>
+        </div>
+
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${getPriorityStyle(
+            task.priority
+          )}`}
+        >
+          {task.priority}
+        </span>
       </div>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <span
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusStyle(
+            task.status
+          )}`}
+        >
+          {task.status.replace("-", " ")}
+        </span>
 
-        {statistics.map((item) => (
-          <div
-            key={item.title}
-            className="rounded-xl bg-white p-5 shadow-sm"
-          >
-            <p className="text-sm font-medium text-gray-500">
-              {item.title}
+        <span className="text-xs text-slate-500">
+          {formatDate(task.dueDate)}
+        </span>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen space-y-6 bg-slate-50/70 p-1 pb-10 sm:p-2 sm:pb-10">
+
+      {/* Welcome Header */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-700 via-indigo-600 to-violet-600 p-6 text-white shadow-lg sm:p-8">
+        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          <div>
+            <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-indigo-200">
+              TASKFLOW WORKSPACE
             </p>
 
-            <p className={`mt-3 inline-flex rounded-lg px-4 py-2 text-2xl font-bold ${item.color}`}>
-              {item.count}
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Your productivity at a glance
+            </h1>
+
+            <p className="mt-2 max-w-xl text-sm text-indigo-100">
+              Manage your personal tasks and team assignments
+              from one place.
+            </p>
+
+            <p className="mt-4 text-xs text-indigo-200">
+              {new Date().toLocaleDateString("en-IN", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
             </p>
           </div>
-        ))}
 
-      </div>
-      {/* Completion Rate */}
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <div className="mb-3 flex justify-between">
-          <h3 className="font-semibold text-gray-800">
-            Task Completion Rate
-          </h3>
-          <span className="font-bold text-blue-600">
-            {completionRate}%
-          </span>
+          <button
+            type="button"
+            onClick={() => navigate("/kanban")}
+            className="w-fit rounded-xl bg-white px-5 py-3 text-sm font-semibold text-indigo-700 shadow-md transition hover:bg-indigo-50"
+          >
+            Open My Tasks →
+          </button>
         </div>
 
-        <div className="h-3 overflow-hidden rounded-full bg-gray-200">
-          <div
-            className="h-full rounded-full bg-blue-600 transition-all"
-            style={{ width: `${completionRate}%` }}
-          />
-        </div>
-      </div>
-      {/* Task Status and Priority Charts */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border-[35px] border-white/10" />
+        <div className="pointer-events-none absolute -bottom-28 right-40 h-64 w-64 rounded-full bg-white/5" />
+      </section>
 
-        {/* Task Status Pie Chart */}
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <h3 className="mb-5 font-semibold text-gray-800">
-            Task Status Overview
-          </h3>
-
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={statusData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                outerRadius={100}
-                label
-              >
-                {statusData.map((entry) => (
-                  <Cell key={entry.name} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Priority Bar Chart */}
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <h3 className="mb-5 font-semibold text-gray-800">
-            Priority Breakdown
-          </h3>
-
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={priorityData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Bar
-                dataKey="tasks"
-                name="Tasks"
-                fill="#6366F1"
-                radius={[6, 6, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-      </div>
-      {/* Upcoming Deadlines */}
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h3 className="mb-4 text-lg font-semibold text-gray-800">
-          Upcoming Deadlines
-        </h3>
-
-        {upcomingTasks.length === 0 ? (
-          <p className="py-5 text-center text-gray-500">
-            No upcoming deadlines found.
+      {/* Statistics */}
+      <section>
+        <div className="mb-4">
+          <h2 className="text-xl font-bold text-slate-800">
+            Overview
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Your personal and assigned team task summary.
           </p>
-        ) : (
-          <div className="space-y-3">
-            {upcomingTasks.map((task) => {
-              const dueDate = new Date(task.dueDate);
-              const today = new Date();
+        </div>
 
-              today.setHours(0, 0, 0, 0);
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {statistics.map((item) => {
+            const gradients = {
+              "Total Tasks":
+                "linear-gradient(135deg, #DCE6FF 0%, #EEF2FF 60%, #FFFFFF 100%)",
+              Completed:
+                "linear-gradient(135deg, #D1FAE5 0%, #ECFDF5 60%, #FFFFFF 100%)",
+              "To Do":
+                "linear-gradient(135deg, #FDE7B0 0%, #FFFAE8 60%, #FFFFFF 100%)",
+              "In Progress":
+                "linear-gradient(135deg, #D9EAFE 0%, #EFF6FF 60%, #FFFFFF 100%)",
+              Overdue:
+                "linear-gradient(135deg, #FFDDE3 0%, #FFF1F2 60%, #FFFFFF 100%)",
+            };
 
-              const deadline = new Date(dueDate);
-              deadline.setHours(0, 0, 0, 0);
+            return (
+              <div
+                key={item.title}
+                style={{
+                  background: gradients[item.title] || "#FFFFFF",
+                }}
+                className={`rounded-2xl border border-slate-200 border-l-4 ${item.color} p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg`}
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-slate-600">
+                    {item.title}
+                  </p>
 
-              const daysRemaining = Math.ceil(
-                (deadline - today) / (1000 * 60 * 60 * 24)
-              );
-
-              const isOverdue = daysRemaining < 0;
-              const isDueToday = daysRemaining === 0;
-
-              return (
-                <div
-                  key={task._id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border p-4 sm:flex-row sm:items-center"
-                >
-                  <div>
-                    <h4 className="font-medium text-gray-800">
-                      {task.title}
-                    </h4>
-
-                    <p className="mt-1 text-sm text-gray-500">
-                      Due: {dueDate.toLocaleDateString()}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-medium capitalize text-purple-700">
-                      {task.priority}
-                    </span>
-
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        isOverdue
-                          ? "bg-red-100 text-red-700"
-                          : isDueToday
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-green-100 text-green-700"
-                      }`}
-                    >
-                      {isOverdue
-                        ? `${Math.abs(daysRemaining)} days overdue`
-                        : isDueToday
-                        ? "Due today"
-                        : `${daysRemaining} days left`}
-                    </span>
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl font-bold ${item.iconColor}`}
+                  >
+                    {item.icon}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      {/* Recent Tasks */}
-      <div className="rounded-xl bg-white p-5 shadow-sm">
 
-        <h3 className="mb-4 text-lg font-semibold text-gray-800">
-          Recent Tasks
-        </h3>
+                <p className="mt-4 text-3xl font-bold text-slate-800">
+                  {item.value}
+                </p>
 
-        {tasks.length === 0 ? (
-          <p className="py-6 text-center text-gray-500">
-            No tasks found. Start by creating your first task.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-
-              <thead>
-                <tr className="border-b text-gray-500">
-                  <th className="py-3 pr-4">Task</th>
-                  <th className="py-3 pr-4">Priority</th>
-                  <th className="py-3 pr-4">Status</th>
-                  <th className="py-3">Due Date</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {tasks.slice(0, 5).map((task) => (
-                  <tr key={task._id} className="border-b last:border-0">
-
-                    <td className="py-3 pr-4 font-medium text-gray-800">
-                      {task.title}
-                    </td>
-
-                    <td className="py-3 pr-4 capitalize">
-                      {task.priority}
-                    </td>
-
-                    <td className="py-3 pr-4 capitalize">
-                      {task.status.replace("-", " ")}
-                    </td>
-
-                    <td className="py-3 text-gray-500">
-                      {task.dueDate
-                        ? new Date(task.dueDate).toLocaleDateString()
-                        : "No due date"}
-                    </td>
-
-                  </tr>
-                ))}
-              </tbody>
-
-            </table>
-          </div>
-        )}
-
-      </div>
-      
-      {/* Recent Activity */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">        
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-semibold text-gray-800">
-            Recent Activity
-          </h2>
-
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-gray-500">
-              Latest {activities.length} updates
-            </span>
-
-            <button
-              type="button"
-              onClick={() => navigate("/activity-history")}
-              className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
-            >
-              View All →
-            </button>
-          </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {item.subtitle}
+                </p>
+              </div>
+            );
+          })}
         </div>
-        {activityLoading ? (
-          <p className="text-sm text-gray-500">Loading activity...</p>
-        ) : activities.length === 0 ? (
-          <p className="text-sm text-gray-500">
-            No recent activity yet.
-          </p>
-        ) : (
-          <div className="space-y-5">
-            {activities.map((activity) => {
-              const actionConfig = {
-                task_created: {
-                  label: "Created",
-                  icon: "＋",
-                  color: "bg-green-100 text-green-700",
-                },
-                task_updated: {
-                  label: "Updated",
-                  icon: "✎",
-                  color: "bg-blue-100 text-blue-700",
-                },
-                task_status_changed: {
-                  label: "Status changed",
-                  icon: "↻",
-                  color: "bg-amber-100 text-amber-700",
-                },
-                task_assigned: {
-                  label: "Assigned",
-                  icon: "✓",
-                  color: "bg-purple-100 text-purple-700",
-                },
-                task_reassigned: {
-                  label: "Reassigned",
-                  icon: "⇄",
-                  color: "bg-indigo-100 text-indigo-700",
-                },
-                task_deleted: {
-                  label: "Moved to trash",
-                  icon: "⌫",
-                  color: "bg-red-100 text-red-700",
-                },
-                task_restored: {
-                  label: "Restored",
-                  icon: "↶",
-                  color: "bg-teal-100 text-teal-700",
-                },
-                task_permanently_deleted: {
-                  label: "Permanently deleted",
-                  icon: "×",
-                  color: "bg-red-100 text-red-700",
-                },
-              };
+      </section>
 
-              const config = actionConfig[activity.action] || {
-                label: "Updated",
-                icon: "•",
-                color: "bg-gray-100 text-gray-700",
-              };
+      {/* Today's Tasks, Upcoming Tasks and Activity Feed */}
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
 
-              return (
-                <div key={activity._id} className="flex gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 font-semibold">
-                    {(activity.actor?.name || "U")
-                      .charAt(0)
-                      .toUpperCase()}
-                  </div>
+        <div className="space-y-5 xl:col-span-2">
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm text-gray-700">
-                        <span className="font-semibold">
-                          {activity.actor?.name || "You"}
-                        </span>
+          {/* Today's Tasks */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-800">
+                  Today's Tasks
+                </h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  Tasks scheduled for today
+                </p>
+              </div>
+
+              <span className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
+                {todayTasks.length} Tasks
+              </span>
+            </div>
+
+            {todayTasks.length === 0 ? (
+              <div className="rounded-xl bg-slate-50 py-8 text-center">
+                <p className="text-sm text-slate-500">
+                  No tasks scheduled for today.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {todayTasks.map(renderTaskCard)}
+              </div>
+            )}
+          </div>
+
+          {/* Upcoming Tasks */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-800">
+                  Upcoming Tasks
+                </h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  Your next scheduled deadlines
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate("/kanban")}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+              >
+                View All →
+              </button>
+            </div>
+
+            {upcomingTasks.length === 0 ? (
+              <div className="rounded-xl bg-slate-50 py-8 text-center">
+                <p className="text-sm text-slate-500">
+                  No upcoming tasks found.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {upcomingTasks.map((task) => (
+                  <div
+                    key={task._id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-4 transition hover:border-indigo-100 hover:bg-indigo-50/30"
+                  >
+                    <div className="min-w-0">
+                      <h4 className="truncate text-sm font-semibold text-slate-700">
+                        {task.title}
+                      </h4>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {task.taskType === "team"
+                          ? task.team?.name || "Team task"
+                          : "Personal task"}
+                        {" · "}
+                        {formatDate(task.dueDate)}
                       </p>
-
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${config.color}`}
-                      >
-                        <span>{config.icon}</span>
-                        {config.label}
-                      </span>
                     </div>
 
-                    <p className="text-sm text-gray-600 mt-1 truncate">
-                      {activity.details?.title ||
-                        activity.task?.title ||
-                        "Task"}
-                    </p>
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${getPriorityStyle(
+                          task.priority
+                        )}`}
+                      >
+                        {task.priority}
+                      </span>
 
-                    <p className="text-xs text-gray-400 mt-1">
-                      {new Date(activity.createdAt).toLocaleString(
-                        "en-IN",
-                        {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        }
-                      )}
-                    </p>
+                      <span className="text-xs text-slate-500">
+                        {task.status.replace("-", " ")}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
+          {/* Task Analytics */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+
+            <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-slate-800">
+                Task Status
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Distribution of your tasks
+              </p>
+
+              <div className="mt-4">
+                <ResponsiveContainer width="100%" height={250}>
+                  <PieChart>
+                    <Pie
+                      data={statusData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="48%"
+                      innerRadius={55}
+                      outerRadius={85}
+                      paddingAngle={4}
+                    >
+                      {statusData.map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={entry.color}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend verticalAlign="bottom" />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-slate-800">
+                Priority Breakdown
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Tasks grouped by priority
+              </p>
+
+              <div className="mt-4">
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart
+                    data={priorityData}
+                    margin={{
+                      top: 10,
+                      right: 5,
+                      left: -20,
+                      bottom: 0,
+                    }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#E2E8F0"
+                    />
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip />
+                    <Bar
+                      dataKey="tasks"
+                      name="Tasks"
+                      fill="#6366F1"
+                      radius={[8, 8, 0, 0]}
+                      barSize={38}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Completion Progress */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-800">
+                  Completion Progress
+                </h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  Overall task completion
+                </p>
+              </div>
+
+              <span className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-600">
+                {completionRate}%
+              </span>
+            </div>
+
+            <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-all duration-700"
+                style={{
+                  width: `${Math.min(completionRate, 100)}%`,
+                }}
+              />
+            </div>
+
+            <div className="mt-3 flex justify-between text-xs text-slate-500">
+              <span>
+                {completedTasks} completed
+              </span>
+              <span>
+                {totalTasks} total tasks
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Activity Feed */}
+        <aside className="h-fit self-start rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-slate-800">
+                Activity Feed
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Recent personal and team updates
+              </p>
+            </div>
+
+            <span className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
+              {activities.length}
+            </span>
+          </div>
+
+          {activityLoading ? (
+            <p className="py-8 text-center text-sm text-slate-400">
+              Loading activity...
+            </p>
+          ) : activities.length === 0 ? (
+            <div className="rounded-xl bg-slate-50 py-10 text-center">
+              <p className="text-sm text-slate-500">
+                No recent activity yet.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {activities.map((activity) => (
+                <ActivityItem
+                  key={activity._id}
+                  activity={activity}
+                  compact={true}
+                />
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => navigate("/activity-history")}
+            className="mt-5 w-full rounded-xl bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-100"
+          >
+            View Activity History →
+          </button>
+        </aside>
+      </section>
 
     </div>
   );

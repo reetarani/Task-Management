@@ -2,6 +2,7 @@
 const mongoose = require("mongoose");
 const Activity = require("../models/Activity");
 const TeamMember = require("../models/TeamMember");
+const User = require("../models/User");
 
 // Get activity history for a task
 const getTaskActivity = async (req, res) => {
@@ -282,8 +283,52 @@ const getTeamActivity = async (req, res) => {
 
       Activity.countDocuments(filter),
     ]);
+    // 9. Collect previous and new assignee IDs
+    const assigneeIds = [
+      ...new Set(
+        activities.flatMap((activity) => {
+          const assignedTo = activity.details?.assignedTo;
 
-    // 9. Return response
+          return [
+            ...(assignedTo?.from || []),
+            ...(assignedTo?.to || []),
+          ].map((id) => String(id));
+        })
+      ),
+    ];
+
+    // 10. Fetch assignee names
+    const users = assigneeIds.length
+      ? await User.find({
+          _id: { $in: assigneeIds },
+        }).select("name")
+      : [];
+
+    // Create ID-to-name lookup
+    const userNameMap = new Map(
+      users.map((user) => [String(user._id), user.name])
+    );
+
+    // 11. Add assignee names to activity response
+    const enrichedActivities = activities.map((activity) => {
+      const activityData = activity.toObject();
+      const assignedTo = activityData.details?.assignedTo;
+
+      if (assignedTo) {
+        activityData.assigneeNames = {
+          from: (assignedTo.from || []).map(
+            (id) => userNameMap.get(String(id)) || "Unknown user"
+          ),
+          to: (assignedTo.to || []).map(
+            (id) => userNameMap.get(String(id)) || "Unknown user"
+          ),
+        };
+      }
+
+      return activityData;
+    });
+
+    // 12. Return response
     return res.status(200).json({
       success: true,
       currentPage: pageNumber,
@@ -291,7 +336,7 @@ const getTeamActivity = async (req, res) => {
       totalActivities,
       activitiesPerPage: limitNumber,
       count: activities.length,
-      activities,
+      activities: enrichedActivities,
     });
 
   } catch (error) {

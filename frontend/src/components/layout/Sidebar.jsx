@@ -1,5 +1,6 @@
 
 import { NavLink } from "react-router-dom";
+
 import {
   LayoutDashboard,
   ListTodo,
@@ -8,54 +9,56 @@ import {
   Settings,
   Trash2,
   X,
-  Users
+  Users,
 } from "lucide-react";
+
 const menuItems = [
   {
     name: "Dashboard",
     path: "/dashboard",
-    icon: LayoutDashboard
+    icon: LayoutDashboard,
   },
   {
     name: "All Tasks",
     path: "/tasks",
-    icon: ListTodo
+    icon: ListTodo,
   },
   {
     name: "Trash",
     path: "/trash",
-    icon: Trash2
+    icon: Trash2,
   },
   {
     name: "Completed",
     path: "/tasks/completed",
-    icon: CheckCircle
+    icon: CheckCircle,
   },
   {
     name: "Pending",
     path: "/tasks/pending",
-    icon: Clock
+    icon: Clock,
   },
   {
     name: "Settings",
     path: "/settings",
-    icon: Settings
+    icon: Settings,
   },
   {
     name: "Task Board",
     path: "/kanban",
-    icon: LayoutDashboard
+    icon: LayoutDashboard,
   },
   {
     name: "Teams",
     path: "/teams",
-    icon: Users
-  }
+    icon: Users,
+  },
 ];
 
 function Sidebar({ isOpen, onClose }) {
   return (
     <>
+      {/* Mobile Overlay */}
       {isOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
@@ -63,19 +66,21 @@ function Sidebar({ isOpen, onClose }) {
         />
       )}
 
+      {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-white
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto bg-slate-900 text-white
         transform transition-transform duration-300
         ${isOpen ? "translate-x-0" : "-translate-x-full"}
         lg:translate-x-0`}
       >
         {/* Logo */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-700 px-6">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-700 px-6">
           <h2 className="text-xl font-bold">
             Task<span className="text-blue-400">Flow</span>
           </h2>
 
           <button
+            type="button"
             onClick={onClose}
             className="lg:hidden"
             aria-label="Close sidebar"
@@ -85,7 +90,7 @@ function Sidebar({ isOpen, onClose }) {
         </div>
 
         {/* Navigation */}
-        <nav className="space-y-2 p-4">
+        <nav className="flex-1 space-y-2 p-4">
           {menuItems.map((item) => {
             const Icon = item.icon;
 
