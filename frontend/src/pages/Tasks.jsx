@@ -83,6 +83,17 @@ function Tasks() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // Automatically dismiss success notifications.
+  useEffect(() => {
+    if (!success) return undefined;
+
+    const timer = setTimeout(() => {
+      setSuccess("");
+    }, 3500);
+
+    return () => clearTimeout(timer);
+  }, [success]);
+
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -95,7 +106,6 @@ function Tasks() {
   const [priorityFilter, setPriorityFilter] = useState("all");
 
   const isTeamTask = Boolean(selectedTeamId);
-
   // Fetch user's teams
   const fetchTeams = useCallback(async () => {
     try {
@@ -464,12 +474,19 @@ function Tasks() {
         )}
       </section>
 
-      {/* Success and Error Messages */}
+      {/* Success notification */}
       {success && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-700">
-          {success}
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed right-5 top-5 z-[100] flex max-w-[calc(100vw-2.5rem)] items-center gap-3 rounded-xl border border-emerald-200 bg-white px-5 py-4 text-sm font-semibold text-emerald-700 shadow-lg"
+        >
+          <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
+          <span>{success}</span>
         </div>
       )}
+
+      {/* Error Message */}
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">

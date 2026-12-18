@@ -850,6 +850,14 @@ function KanbanBoard() {
   const [error, setError] = useState("");
   const [selectedTask, setSelectedTask] = useState(null);
   const [createTaskStatus, setCreateTaskStatus] = useState(null);
+  const [success, setSuccess] = useState("");
+
+  // Automatically dismiss success notifications.
+  useEffect(() => {
+    if (!success) return undefined;
+    const timer = setTimeout(() => setSuccess(""), 3500);
+    return () => clearTimeout(timer);
+  }, [success]);
 
   // ==================================
   // Fetch Tasks
@@ -859,6 +867,7 @@ function KanbanBoard() {
     try {
       setLoading(true);
       setError("");
+      setSuccess("");
 
       const response = await getDashboardTasks();
 
@@ -998,7 +1007,11 @@ function KanbanBoard() {
         )
       );
 
-      console.log("Task order saved successfully");
+      setSuccess(
+        activeTask.status !== destinationStatus
+          ? "Task status updated successfully!"
+          : "Task position updated successfully!"
+      );
 
     } catch (error) {
       console.error("Failed to save task order:", error);
@@ -1061,6 +1074,7 @@ function KanbanBoard() {
 const handleTaskCreated = (newTask) => {
   setTasks((previous) => [...previous, newTask]);
   setCreateTaskStatus(null);
+  setSuccess("Task created successfully!");
 };
 
 const handleTaskSaved = (updatedTask) => {
@@ -1073,6 +1087,7 @@ const handleTaskSaved = (updatedTask) => {
   );
 
   setSelectedTask(null);
+  setSuccess("Task updated successfully!");
 };
 
 const handleTaskDeleted = (taskId) => {
@@ -1081,9 +1096,22 @@ const handleTaskDeleted = (taskId) => {
   );
 
   setSelectedTask(null);
+  setSuccess("Task moved to Trash successfully!");
 };
   return (
     <div className="space-y-6 p-4 md:p-6">
+
+      {/* Success notification */}
+      {success && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed right-5 top-5 z-[100] flex max-w-[calc(100vw-2.5rem)] items-center gap-3 rounded-xl border border-emerald-200 bg-white px-5 py-4 text-sm font-semibold text-emerald-700 shadow-lg"
+        >
+          <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
+          <span>{success}</span>
+        </div>
+      )}
 
       {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

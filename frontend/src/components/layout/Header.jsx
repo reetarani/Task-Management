@@ -50,7 +50,7 @@ function Header({ onOpenSidebar }) {
         ).filter((item) => !item.isRead).length;
 
         setUnreadCount(
-        countResponse.data.count ?? unreadFromList
+        countResponse.data.unreadCount ?? unreadFromList
         );
     } catch (error) {
       console.error("Notification fetch failed:", error);
