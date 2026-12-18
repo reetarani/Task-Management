@@ -34,7 +34,8 @@ const notificationSchema = new mongoose.Schema(
         "task_assigned",
         "task_reassigned",
         "task_status_changed",
-        "task_completed"
+        "task_completed",
+        "team_invited"
       ],
       required: true
     },

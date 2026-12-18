@@ -5,6 +5,7 @@ const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
 const User = require("../models/User");
 const { sendEmail } = require("../utils/emailService");
+const Notification = require("../models/Notification");
 const escapeHtml = (value = "") =>
   String(value).replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
@@ -188,6 +189,7 @@ const getMyTeams = async (req, res) => {
 // ==================================
 // Invite Team Member
 // ==================================
+
 const inviteTeamMember = async (req, res) => {
   try {
     const { email } = req.body;
@@ -211,7 +213,6 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    // Check whether team exists
     const team = await Team.findOne({
       _id: teamId,
       isActive: true
@@ -224,7 +225,6 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    // Check inviter's team membership
     const inviter = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -238,7 +238,6 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    // Find registered user by email
     const invitedUser = await User.findOne({
       email: email.trim().toLowerCase()
     });
@@ -257,7 +256,6 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    // Prevent duplicate invitations
     const existingMembership = await TeamMember.findOne({
       team: teamId,
       user: invitedUser._id
@@ -273,7 +271,6 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    // Create pending membership
     const invitation = await TeamMember.create({
       team: teamId,
       user: invitedUser._id,
@@ -281,27 +278,37 @@ const inviteTeamMember = async (req, res) => {
       status: "pending",
       invitedBy: req.user.id
     });
-    // Send team invitation email
-      let emailSent = false;
 
-try {
-  const inviterUser = await User.findById(req.user.id)
-    .select("name email");
+    const inviterUser = await User.findById(req.user.id)
+      .select("name email");
 
-  await sendTeamInvitationEmail({
-    invitedUser,
-    team,
-    inviterUser
-  });
+    // Create in-app notification for the invited member.
+    try {
+      await Notification.create({
+        recipient: invitedUser._id,
+        sender: req.user.id,
+        team: team._id,
+        type: "team_invited",
+        title: "New Team Invitation",
+        message: `${inviterUser?.name || "A team administrator"} invited you to join the team "${team.name}". Please review and accept your invitation.`
+      });
+    } catch (notificationError) {
+      // Notification failure should not prevent the invitation email.
+    }
 
-  emailSent = true;
+    let emailSent = false;
 
-} catch (emailError) {
-  console.error(
-    "Team invitation email failed:",
-    emailError.message
-  );
-}
+    try {
+      await sendTeamInvitationEmail({
+        invitedUser,
+        team,
+        inviterUser
+      });
+
+      emailSent = true;
+    } catch (emailError) {
+      // The invitation remains pending even if email delivery fails.
+    }
 
     return res.status(201).json({
       success: true,
@@ -313,8 +320,6 @@ try {
     });
 
   } catch (error) {
-    console.error("Invite member error:", error);
-
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
@@ -328,6 +333,7 @@ try {
     });
   }
 };
+
 
 
 // ==================================
