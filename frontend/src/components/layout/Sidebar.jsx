@@ -29,11 +29,6 @@ const menuItems = [
     icon: Trash2,
   },
   {
-    name: "Completed",
-    path: "/tasks/completed",
-    icon: CheckCircle,
-  },
-  {
     name: "Pending",
     path: "/tasks/pending",
     icon: Clock,
