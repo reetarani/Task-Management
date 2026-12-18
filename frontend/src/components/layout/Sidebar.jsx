@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
   Users,
+  UserCircle,
 } from "lucide-react";
 
 const menuItems = [
@@ -47,6 +48,11 @@ const menuItems = [
     name: "Teams",
     path: "/teams",
     icon: Users,
+  },
+  {
+    name: "My Profile",
+    path: "/profile",
+    icon: UserCircle,
   },
 ];
 

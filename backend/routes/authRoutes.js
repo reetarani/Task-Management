@@ -8,6 +8,8 @@ const {
     loginUser,
     logoutUser,
     getMe,
+    updateProfile,
+    changePassword,
     forgotPassword,
     resetPassword
 } = require("../controllers/authController");
@@ -30,5 +32,10 @@ router.post("/forgot-password", forgotPassword);
 
 // Reset password
 router.post("/reset-password/:token", resetPassword);
+// Update logged-in user profile
+router.patch("/me", protect, updateProfile);
+
+// Change logged-in user password
+router.patch("/change-password", protect, changePassword);
 
 module.exports = router;

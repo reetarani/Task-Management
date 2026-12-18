@@ -286,6 +286,177 @@ const getMe = async (req, res) => {
         });
     }
 };
+
+// ==============================
+// Update Logged-in User Profile
+// ==============================
+const updateProfile = async (req, res) => {
+    try {
+        const { name, email } = req.body;
+
+        if (
+            typeof name !== "string" ||
+            typeof email !== "string" ||
+            !name.trim() ||
+            !email.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Name and email are required"
+            });
+        }
+
+        const cleanName = name.trim();
+        const cleanEmail = email.trim().toLowerCase();
+
+        if (cleanName.length > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Name cannot exceed 100 characters"
+            });
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid email address"
+            });
+        }
+
+        const existingUser = await User.findOne({
+            email: cleanEmail,
+            _id: { $ne: req.user.id }
+        });
+
+        if (existingUser) {
+            return res.status(409).json({
+                success: false,
+                message: "This email address is already in use"
+            });
+        }
+
+        const user = await User.findByIdAndUpdate(
+            req.user.id,
+            {
+                $set: {
+                    name: cleanName,
+                    email: cleanEmail
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        ).select("name email role");
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile updated successfully",
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role
+            }
+        });
+
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This email address is already in use"
+            });
+        }
+
+        console.error("Profile update error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to update profile"
+        });
+    }
+};
+
+
+// ==============================
+// Change Logged-in User Password
+// ==============================
+const changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+
+        if (
+            typeof currentPassword !== "string" ||
+            typeof newPassword !== "string" ||
+            !currentPassword ||
+            !newPassword
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Current password and new password are required"
+            });
+        }
+
+        if (newPassword.length < 8 || newPassword.length > 72) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be between 8 and 72 characters"
+            });
+        }
+
+        if (currentPassword === newPassword) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be different from current password"
+            });
+        }
+
+        const user = await User.findById(req.user.id).select("+password");
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        const isPasswordMatch = await bcrypt.compare(
+            currentPassword,
+            user.password
+        );
+
+        if (!isPasswordMatch) {
+            return res.status(401).json({
+                success: false,
+                message: "Current password is incorrect"
+            });
+        }
+
+        user.password = await bcrypt.hash(newPassword, 10);
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed successfully"
+        });
+
+    } catch (error) {
+        console.error("Change password error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to change password"
+        });
+    }
+};
+
 // ==============================
 // Forgot Password
 // ==============================
@@ -459,6 +630,8 @@ module.exports = {
     loginUser,
     logoutUser,
     getMe,
+    updateProfile,
+    changePassword,
     forgotPassword,
     resetPassword
 };

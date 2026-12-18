@@ -274,13 +274,21 @@ function Header({ onOpenSidebar }) {
         </div>
 
         {/* User Profile */}
-        <div className="hidden items-center gap-3 border-l border-slate-200 pl-4 sm:flex">
-
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+        <button
+          type="button"
+          onClick={() => {
+            setIsNotificationOpen(false);
+            navigate("/profile");
+          }}
+          title="View my profile"
+          aria-label="Go to my profile"
+          className="flex items-center gap-2 rounded-xl p-1.5 text-left transition hover:bg-slate-100 sm:gap-3 sm:border-l sm:border-slate-200 sm:pl-4"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
             {getInitial()}
           </div>
 
-          <div className="min-w-0">
+          <div className="hidden min-w-0 sm:block">
             <p className="max-w-36 truncate text-sm font-semibold text-slate-800">
               {user?.name || user?.email || "My Account"}
             </p>
@@ -289,8 +297,8 @@ function Header({ onOpenSidebar }) {
               {user?.role || "User"}
             </p>
           </div>
+        </button>
 
-        </div>
 
         {/* Logout */}
         <button
