@@ -6,7 +6,6 @@ import {
 } from "../services/activityService";
 import { getMyTeams } from "../services/teamService";
 
-
 // Activity badge configuration
 const actionConfig = {
   task_created: {
@@ -51,29 +50,173 @@ const actionConfig = {
   },
 };
 
+// Safely convert API values into displayable text
+const getDisplayText = (value, fallback = "") => {
+  if (value === null || value === undefined) {
+    return fallback;
+  }
+
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return String(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => getDisplayText(item))
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  if (typeof value === "object") {
+    if (value.name) return getDisplayText(value.name);
+    if (value.title) return getDisplayText(value.title);
+    if (value.email) return getDisplayText(value.email);
+    if (value._id) return getDisplayText(value._id);
+
+    if ("from" in value || "to" in value) {
+      const from = getDisplayText(value.from, "Unassigned");
+      const to = getDisplayText(value.to, "Unassigned");
+
+      return `${from} → ${to}`;
+    }
+
+    return fallback;
+  }
+
+  return fallback;
+};
+
+// Format activity field names
+const formatFieldName = (field) => {
+  const labels = {
+    title: "Title",
+    description: "Description",
+    status: "Status",
+    priority: "Priority",
+    dueDate: "Due Date",
+    assignedTo: "Assignees",
+    position: "Position",
+  };
+
+  if (labels[field]) return labels[field];
+
+  return field
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (letter) => letter.toUpperCase());
+};
+
+// Render changes without passing objects directly to React
+const ActivityChangeDetails = ({ details }) => {
+  if (!details || typeof details !== "object" || Array.isArray(details)) {
+    return null;
+  }
+
+  const excludedFields = [
+    "title",
+    "assignedTo",
+    "assigneeNames",
+  ];
+
+  const changes = Object.entries(details).filter(([key, value]) => {
+    return (
+      !excludedFields.includes(key) &&
+      value !== null &&
+      value !== undefined
+    );
+  });
+
+  if (changes.length === 0) return null;
+
+  return (
+    <div className="mt-3 space-y-2">
+      {changes.map(([field, value]) => {
+        const isChangeObject =
+          value &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          ("from" in value || "to" in value);
+
+        if (isChangeObject) {
+          const oldValue = getDisplayText(value.from, "Not set");
+          const newValue = getDisplayText(value.to, "Not set");
+
+          return (
+            <div
+              key={field}
+              className="rounded-lg border border-blue-100 bg-blue-50/60 p-3"
+            >
+              <p className="text-xs font-semibold text-gray-600 mb-2">
+                {formatFieldName(field)} changed
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="rounded-md bg-rose-100 px-2 py-1 text-rose-700">
+                  {oldValue}
+                </span>
+
+                <span className="text-gray-400">→</span>
+
+                <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-700">
+                  {newValue}
+                </span>
+              </div>
+            </div>
+          );
+        }
+
+        const displayValue = getDisplayText(value);
+
+        if (!displayValue) return null;
+
+        return (
+          <div
+            key={field}
+            className="text-sm text-gray-600"
+          >
+            <span className="font-semibold">
+              {formatFieldName(field)}:
+            </span>{" "}
+            {displayValue}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 const ActivityHistory = () => {
   const [activities, setActivities] = useState([]);
   const [action, setAction] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [totalActivities, setTotalActivities] = useState(0);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [activeTab, setActiveTab] = useState("personal");
   const [teams, setTeams] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState("");
   const [teamsLoading, setTeamsLoading] = useState(true);
 
-  // Fetch teams
+  // Fetch active teams
   useEffect(() => {
     const fetchTeams = async () => {
       try {
         const response = await getMyTeams();
-        setTeams(response.teams || []);
-      } catch (error) {
-        console.error("Failed to fetch teams:", error);
+
+        setTeams(
+          Array.isArray(response?.teams) ? response.teams : []
+        );
+      } catch (err) {
+        console.error("Failed to fetch teams:", err);
       } finally {
         setTeamsLoading(false);
       }
@@ -82,14 +225,17 @@ const ActivityHistory = () => {
     fetchTeams();
   }, []);
 
-  // Fetch activities
+  // Fetch personal or team activities
   useEffect(() => {
+    let isMounted = true;
+
     const fetchActivities = async () => {
       if (activeTab === "team" && !selectedTeam) {
         setActivities([]);
         setTotalPages(0);
         setTotalActivities(0);
         setLoading(false);
+        setError("");
         return;
       }
 
@@ -109,22 +255,41 @@ const ActivityHistory = () => {
             ? await getPersonalActivity(params)
             : await getTeamActivity(selectedTeam, params);
 
-        setActivities(response.activities || []);
-        setTotalPages(response.totalPages || 0);
-        setTotalActivities(response.totalActivities || 0);
+        if (!isMounted) return;
+
+        setActivities(
+          Array.isArray(response?.activities)
+            ? response.activities
+            : []
+        );
+
+        setTotalPages(response?.totalPages || 0);
+        setTotalActivities(response?.totalActivities || 0);
       } catch (err) {
+        if (!isMounted) return;
+
         console.error("Activity history error:", err);
+
+        setActivities([]);
+        setTotalPages(0);
+        setTotalActivities(0);
 
         setError(
           err.response?.data?.message ||
             "Failed to load activity history."
         );
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchActivities();
+
+    return () => {
+      isMounted = false;
+    };
   }, [activeTab, selectedTeam, action, search, page]);
 
   // Search handler
@@ -146,6 +311,25 @@ const ActivityHistory = () => {
     setSearch("");
     setAction("");
     setPage(1);
+  };
+
+  // Format date
+  const formatActivityDate = (date) => {
+    if (!date) return "Date unavailable";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Date unavailable";
+    }
+
+    return parsedDate.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
   return (
@@ -254,6 +438,7 @@ const ActivityHistory = () => {
         {/* Team Selector */}
         {activeTab === "team" && (
           <div className="mt-4">
+
             <label className="block text-xs font-semibold text-gray-500 mb-2">
               SELECT TEAM
             </label>
@@ -273,10 +458,11 @@ const ActivityHistory = () => {
 
               {teams.map((team) => (
                 <option key={team._id} value={team._id}>
-                  {team.name}
+                  {getDisplayText(team.name, "Unnamed Team")}
                 </option>
               ))}
             </select>
+
           </div>
         )}
 
@@ -310,37 +496,51 @@ const ActivityHistory = () => {
         {/* Loading */}
         {loading ? (
           <div className="text-center py-12">
-            <div className="text-3xl mb-3 animate-pulse">◷</div>
+            <div className="text-3xl mb-3 animate-pulse">
+              ◷
+            </div>
+
             <p className="text-sm text-gray-500">
               Loading activities...
             </p>
           </div>
+
         ) : error ? (
+
           <div className="text-center py-10">
             <p className="text-rose-600 text-sm font-medium">
               {error}
             </p>
           </div>
+
         ) : activeTab === "team" && !selectedTeam ? (
+
           <div className="text-center py-12">
             <div className="text-4xl mb-3">♙</div>
+
             <p className="font-semibold text-gray-700">
               Select a team
             </p>
+
             <p className="text-sm text-gray-500 mt-1">
               Choose a team to view its activity history.
             </p>
           </div>
+
         ) : activities.length === 0 ? (
+
           <div className="text-center py-12">
             <div className="text-4xl mb-3">◷</div>
+
             <p className="font-semibold text-gray-700">
               No activities found
             </p>
+
             <p className="text-sm text-gray-500 mt-1">
               Activities will appear here when tasks are updated.
             </p>
           </div>
+
         ) : (
 
           <div className="space-y-4">
@@ -353,20 +553,38 @@ const ActivityHistory = () => {
                   color: "bg-gray-100 text-gray-700 border-gray-200",
                 };
 
-              const actorName = activity.actor?.name || "You";
+              const actorName = getDisplayText(
+                activity.actor?.name,
+                "You"
+              );
 
-              const fromAssignees =
-                activity.assigneeNames?.from || [];
+              const fromAssignees = Array.isArray(
+                activity.assigneeNames?.from
+              )
+                ? activity.assigneeNames.from
+                    .map((item) => getDisplayText(item))
+                    .filter(Boolean)
+                : [];
 
-              const toAssignees =
-                activity.assigneeNames?.to || [];
+              const toAssignees = Array.isArray(
+                activity.assigneeNames?.to
+              )
+                ? activity.assigneeNames.to
+                    .map((item) => getDisplayText(item))
+                    .filter(Boolean)
+                : [];
 
               const showAssignees =
                 activity.action === "task_reassigned" &&
                 activity.assigneeNames;
 
-              return (
+              const taskTitle = getDisplayText(
+                activity.details?.title ||
+                  activity.task?.title,
+                "Task"
+              );
 
+              return (
                 <div
                   key={activity._id}
                   className="group flex gap-3 sm:gap-4 border border-gray-100 rounded-xl p-4 hover:border-indigo-200 hover:shadow-md transition-all duration-200"
@@ -393,6 +611,7 @@ const ActivityHistory = () => {
                         <span className="text-sm">
                           {config.icon}
                         </span>
+
                         {config.label}
                       </span>
 
@@ -400,10 +619,13 @@ const ActivityHistory = () => {
 
                     {/* Task Title */}
                     <p className="text-sm font-semibold text-gray-800 mt-3">
-                      {activity.details?.title ||
-                        activity.task?.title ||
-                        "Task"}
+                      {taskTitle}
                     </p>
+
+                    {/* General Task Update Details */}
+                    <ActivityChangeDetails
+                      details={activity.details}
+                    />
 
                     {/* Assignment Details */}
                     {showAssignees && (
@@ -413,7 +635,6 @@ const ActivityHistory = () => {
                         <div>
 
                           <div className="flex items-center gap-2 mb-2">
-
                             <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-sm">
                               ♙
                             </span>
@@ -421,7 +642,6 @@ const ActivityHistory = () => {
                             <span className="text-xs font-bold text-gray-700">
                               Previous Assignees
                             </span>
-
                           </div>
 
                           <div className="flex flex-wrap gap-2 pl-9">
@@ -450,7 +670,6 @@ const ActivityHistory = () => {
                         <div>
 
                           <div className="flex items-center gap-2 mb-2">
-
                             <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm">
                               ♙
                             </span>
@@ -458,7 +677,6 @@ const ActivityHistory = () => {
                             <span className="text-xs font-bold text-gray-700">
                               New Assignees
                             </span>
-
                           </div>
 
                           <div className="flex flex-wrap gap-2 pl-9">
@@ -487,17 +705,7 @@ const ActivityHistory = () => {
                     {/* Date and Time */}
                     <div className="flex items-center gap-2 mt-3 text-xs text-gray-400">
                       <span>◷</span>
-
-                      {new Date(activity.createdAt).toLocaleString(
-                        "en-IN",
-                        {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        }
-                      )}
+                      {formatActivityDate(activity.createdAt)}
                     </div>
 
                   </div>
@@ -514,8 +722,14 @@ const ActivityHistory = () => {
           <div className="flex flex-col sm:flex-row justify-between items-center gap-3 mt-6 pt-5 border-t border-gray-200">
 
             <p className="text-sm text-gray-500">
-              Page <span className="font-semibold text-gray-800">{page}</span>{" "}
-              of <span className="font-semibold text-gray-800">{totalPages}</span>
+              Page{" "}
+              <span className="font-semibold text-gray-800">
+                {page}
+              </span>{" "}
+              of{" "}
+              <span className="font-semibold text-gray-800">
+                {totalPages}
+              </span>
             </p>
 
             <div className="flex gap-2">
