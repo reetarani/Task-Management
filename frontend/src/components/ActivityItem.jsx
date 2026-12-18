@@ -42,23 +42,65 @@ const actionConfig = {
   },
 };
 
+// Convert values safely to displayable text
+const getDisplayText = (value, fallback = "") => {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => getDisplayText(item))
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  if (value && typeof value === "object") {
+    // Prevent rendering objects such as { from, to } directly.
+    if (value.name) return getDisplayText(value.name);
+    if (value.title) return getDisplayText(value.title);
+    if (value.email) return getDisplayText(value.email);
+
+    return fallback;
+  }
+
+  return fallback;
+};
+
+const getAssigneeList = (value) => {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map((item) => getDisplayText(item))
+    .filter(Boolean);
+};
+
 const ActivityItem = ({ activity, compact = false }) => {
-  const config = actionConfig[activity.action] || {
+  const config = actionConfig[activity?.action] || {
     label: "Updated",
     icon: "•",
     color: "bg-gray-100 text-gray-700",
   };
 
-  const actorName = activity.actor?.name || "You";
+  const actorName = getDisplayText(activity?.actor?.name, "You");
 
-  const fromAssignees = activity.assigneeNames?.from || [];
-  const toAssignees = activity.assigneeNames?.to || [];
+  const details = activity?.details || {};
+
+  const assigneeNames = activity?.assigneeNames || {};
+
+  const fromAssignees = getAssigneeList(assigneeNames.from);
+  const toAssignees = getAssigneeList(assigneeNames.to);
 
   const showAssignees =
-    activity.action === "task_reassigned" &&
-    activity.assigneeNames;
+    activity?.action === "task_reassigned" &&
+    activity?.assigneeNames;
 
-  const formattedDate = activity.createdAt
+  const taskTitle =
+    getDisplayText(details.title) ||
+    getDisplayText(activity?.task?.title) ||
+    "Task";
+
+  const formattedDate = activity?.createdAt
     ? new Date(activity.createdAt).toLocaleString("en-IN", {
         day: "2-digit",
         month: "short",
@@ -77,21 +119,21 @@ const ActivityItem = ({ activity, compact = false }) => {
       }`}
     >
       {/* Actor Avatar */}
-      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-200 text-indigo-700 flex items-center justify-center shrink-0 font-bold text-lg shadow-sm">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-100 to-violet-200 text-lg font-bold text-indigo-700 shadow-sm sm:h-11 sm:w-11">
         {actorName.charAt(0).toUpperCase()}
       </div>
 
       {/* Activity Content */}
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 flex-1">
 
         {/* Actor and Activity Badge */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-sm text-gray-800">
+          <span className="text-sm font-bold text-gray-800">
             {actorName}
           </span>
 
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${config.color}`}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${config.color}`}
           >
             <span>{config.icon}</span>
             {config.label}
@@ -100,23 +142,21 @@ const ActivityItem = ({ activity, compact = false }) => {
 
         {/* Task Title */}
         <p
-          className={`text-sm text-gray-700 mt-2 ${
+          className={`mt-2 text-sm text-gray-700 ${
             compact ? "truncate" : "font-semibold"
           }`}
         >
-          {activity.details?.title ||
-            activity.task?.title ||
-            "Task"}
+          {taskTitle}
         </p>
 
         {/* Previous and New Assignees */}
         {showAssignees && (
-          <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 space-y-3">
+          <div className="mt-3 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
 
             {/* Previous Assignees */}
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
                   ↓
                 </span>
 
@@ -130,7 +170,7 @@ const ActivityItem = ({ activity, compact = false }) => {
                   fromAssignees.map((name, index) => (
                     <span
                       key={`${name}-${index}`}
-                      className="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold"
+                      className="rounded-full border border-amber-200 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-800"
                     >
                       {name}
                     </span>
@@ -147,8 +187,8 @@ const ActivityItem = ({ activity, compact = false }) => {
 
             {/* New Assignees */}
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
                   ↑
                 </span>
 
@@ -162,7 +202,7 @@ const ActivityItem = ({ activity, compact = false }) => {
                   toAssignees.map((name, index) => (
                     <span
                       key={`${name}-${index}`}
-                      className="px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold"
+                      className="rounded-full border border-emerald-200 bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800"
                     >
                       {name}
                     </span>
@@ -174,16 +214,14 @@ const ActivityItem = ({ activity, compact = false }) => {
                 )}
               </div>
             </div>
-
           </div>
         )}
 
         {/* Date and Time */}
-        <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+        <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
           <span>◷</span>
           {formattedDate}
         </div>
-
       </div>
     </div>
   );

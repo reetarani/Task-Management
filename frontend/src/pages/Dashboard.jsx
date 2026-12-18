@@ -1,15 +1,22 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { getDashboardOverview } from "../services/taskService";
+import {
+  getDashboardOverview,
+  updateTask,
+} from "../services/taskService";
+
 import {
   getPersonalActivity,
   getTeamActivity,
 } from "../services/activityService";
-import { getMyTeams } from "../services/teamService";
-import ActivityItem from "../components/ActivityItem";
 
+import {
+  getMyTeams,
+  updateTeamTask,
+} from "../services/teamService";
+
+import ActivityItem from "../components/ActivityItem";
 import {
   ResponsiveContainer,
   PieChart,
@@ -68,6 +75,11 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [activityLoading, setActivityLoading] = useState(true);
   const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [updatingTaskId, setUpdatingTaskId] = useState(null);
+  const [taskActionError, setTaskActionError] = useState("");
 
   const navigate = useNavigate();
 
@@ -229,7 +241,70 @@ function Dashboard() {
   const inProgressTasks = summary.inProgressTasks || 0;
   const overdueTasks = summary.overdueTasks || 0;
   const completionRate = summary.completionRate || 0;
+  // Filter personal and assigned team tasks
+const filteredTasks = tasks.filter((task) => {
+  const matchesSearch = (task.title || "")
+    .toLowerCase()
+    .includes(searchTerm.trim().toLowerCase());
 
+  const matchesStatus =
+    statusFilter === "all" || task.status === statusFilter;
+
+  const matchesPriority =
+    priorityFilter === "all" || task.priority === priorityFilter;
+
+  return matchesSearch && matchesStatus && matchesPriority;
+});
+
+// Update task status using the correct API
+const handleQuickStatusUpdate = async (task, newStatus) => {
+  if (!task?._id || !newStatus || task.status === newStatus) {
+    return;
+  }
+
+  try {
+    setTaskActionError("");
+    setUpdatingTaskId(task._id);
+
+    if (task.taskType === "team") {
+      const teamId =
+        typeof task.team === "object"
+          ? task.team?._id
+          : task.team;
+
+      if (!teamId) {
+        throw new Error("Team information is missing for this task.");
+      }
+
+      await updateTeamTask(teamId, task._id, {
+        status: newStatus,
+      });
+    } else {
+      await updateTask(task._id, {
+        status: newStatus,
+      });
+    }
+
+    // Refresh dashboard from MongoDB-backed API
+    const response = await getDashboardOverview();
+
+    if (!response.success) {
+      throw new Error("Task updated, but dashboard refresh failed.");
+    }
+
+    setDashboard(response);
+  } catch (error) {
+    console.error("Task status update failed:", error);
+
+    setTaskActionError(
+      error.response?.data?.message ||
+        error.message ||
+        "Unable to update task status."
+    );
+  } finally {
+    setUpdatingTaskId(null);
+  }
+};
   const statusData = [
     {
       name: "To Do",
@@ -451,6 +526,135 @@ function Dashboard() {
             );
           })}
         </div>
+      </section>
+      
+      {/* All My Tasks */}
+      <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+
+        <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-xl font-bold text-slate-800">
+              All My Tasks
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Search and manage your personal and assigned team tasks.
+            </p>
+          </div>
+
+          <span className="w-fit rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
+            {filteredTasks.length} of {tasks.length} tasks
+          </span>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search tasks..."
+            className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+          />
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-500"
+          >
+            <option value="all">All Statuses</option>
+            <option value="todo">To Do</option>
+            <option value="in-progress">In Progress</option>
+            <option value="completed">Completed</option>
+          </select>
+
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-500"
+          >
+            <option value="all">All Priorities</option>
+            <option value="high">High Priority</option>
+            <option value="medium">Medium Priority</option>
+            <option value="low">Low Priority</option>
+          </select>
+
+        </div>
+
+        {taskActionError && (
+          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            {taskActionError}
+          </div>
+        )}
+
+        {/* Task List */}
+        {filteredTasks.length === 0 ? (
+          <div className="rounded-xl bg-slate-50 px-4 py-10 text-center">
+            <p className="font-medium text-slate-600">
+              No matching tasks found.
+            </p>
+            <p className="mt-1 text-sm text-slate-400">
+              Try changing your search or filters.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredTasks.map((task) => (
+              <div
+                key={task._id}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-slate-100 p-4 transition hover:border-indigo-200 hover:bg-indigo-50/20 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+
+                  <h3 className="truncate text-sm font-semibold text-slate-800">
+                    {task.title}
+                  </h3>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                      {task.taskType === "team"
+                        ? task.team?.name || "Team task"
+                        : "Personal"}
+                    </span>
+
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getPriorityStyle(task.priority)}`}>
+                      {task.priority}
+                    </span>
+
+                    <span className="text-xs text-slate-400">
+                      Due: {formatDate(task.dueDate)}
+                    </span>
+
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusStyle(task.status)}`}>
+                    {task.status.replace("-", " ")}
+                  </span>
+
+                  <select
+                    aria-label={`Update status for ${task.title}`}
+                    value={task.status}
+                    disabled={updatingTaskId === task._id}
+                    onChange={(e) =>
+                      handleQuickStatusUpdate(task, e.target.value)
+                    }
+                    className="max-w-36 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs outline-none focus:border-indigo-500 disabled:cursor-wait disabled:opacity-50"
+                  >
+                    <option value="todo">To Do</option>
+                    <option value="in-progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                  </select>
+
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
       </section>
 
       {/* Today's Tasks, Upcoming Tasks and Activity Feed */}
