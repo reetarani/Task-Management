@@ -19,6 +19,7 @@ import ResetPassword from "./pages/ResetPassword";
 import TeamDashboard from "./pages/TeamDashboard";
 import ActivityHistory from "./pages/ActivityHistory";
 import Profile from "./pages/Profile";
+import SettingsPage from "./pages/Settings";
 function App() {
     return (
         <BrowserRouter>
@@ -46,6 +47,7 @@ function App() {
                         <Route path="/teams/:id/dashboard" element={<TeamDashboard />} />
                         <Route path="/activity-history" element={<ActivityHistory />} />
                         <Route path="/profile" element={<Profile />} />
+                        <Route path="/settings" element={<SettingsPage />} />
                     </Route>
                 </Route>
             </Routes>

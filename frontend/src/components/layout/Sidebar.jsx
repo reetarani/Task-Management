@@ -35,11 +35,6 @@ const menuItems = [
     icon: Clock,
   },
   {
-    name: "Settings",
-    path: "/settings",
-    icon: Settings,
-  },
-  {
     name: "Task Board",
     path: "/kanban",
     icon: LayoutDashboard,
@@ -53,6 +48,11 @@ const menuItems = [
     name: "My Profile",
     path: "/profile",
     icon: UserCircle,
+  },
+  {
+    name: "Settings",
+    path: "/settings",
+    icon: Settings,
   },
 ];
 
