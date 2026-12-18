@@ -128,7 +128,7 @@ const getMemberId = (item) => {
 // Draggable Task Card
 // ==================================
 
-function TaskCard({ task, onOpen }) {
+function TaskCard({ task, onOpen, canDrag }) {
   const {
     attributes,
     listeners,
@@ -138,7 +138,8 @@ function TaskCard({ task, onOpen }) {
     transition,
     isDragging
   } = useSortable({
-    id: task._id
+    id: task._id,
+    disabled: !canDrag
   });
 
   const style = {
@@ -182,17 +183,19 @@ function TaskCard({ task, onOpen }) {
           {task.title}
         </h3>
 
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          onClick={(event) => event.stopPropagation()}
-          className="shrink-0 cursor-grab touch-none text-gray-300 opacity-0 transition group-hover:opacity-100 active:cursor-grabbing"
-          aria-label="Drag task"
-        >
-          <GripVertical size={17} />
-        </button>
+        {canDrag && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            onClick={(event) => event.stopPropagation()}
+            className="shrink-0 cursor-grab touch-none text-gray-300 opacity-0 transition group-hover:opacity-100 active:cursor-grabbing"
+            aria-label="Drag task"
+          >
+            <GripVertical size={17} />
+          </button>
+        )}
 
       </div>
 
@@ -370,6 +373,7 @@ function KanbanColumn({
                 key={task._id}
                 task={task}
                 onOpen={onTaskOpen}
+                canDrag={canManageTasks}
             />
             ))}
 
@@ -400,10 +404,16 @@ function TaskDetailsModal({
   task,
   tasks,
   members,
+  canManageTasks,
+  currentUserId,
   onClose,
   onSaved,
   onDeleted
 }) {
+  const isAssignedToCurrentUser = Array.isArray(task.assignedTo) &&
+    task.assignedTo.some((item) => String(getMemberId(item)) === String(currentUserId));
+  const canChangeStatus = canManageTasks || isAssignedToCurrentUser;
+
   const [formData, setFormData] = useState({
     title: task.title || "",
     description: task.description || "",
@@ -476,29 +486,35 @@ useEffect(() => {
       setSaving(true);
       setError("");
 
-      // If status changes, place task at the end
-      // of its destination column.
-      let position = task.position ?? 0;
-
-      if (formData.status !== task.status) {
-        const destinationTasks = tasks.filter(
-          (item) =>
-            item.status === formData.status &&
-            item._id !== task._id
-        );
-
-        position = destinationTasks.reduce(
-          (max, item) =>
-            Math.max(max, item.position ?? 0),
-          -1
-        ) + 1;
+      if (!canChangeStatus) {
+        setError("You can change the status only of tasks assigned to you.");
+        return;
       }
 
-      const response = await updateTeamTask(teamId, task._id, {
-        ...formData,
-        dueDate: formData.dueDate || null,
-        position
-        });
+      // Members submit only status. Owners/admins can edit all fields.
+      let updatePayload;
+      if (canManageTasks) {
+        let position = task.position ?? 0;
+        if (formData.status !== task.status) {
+          const destinationTasks = tasks.filter(
+            (item) => item.status === formData.status && item._id !== task._id
+          );
+          position = destinationTasks.reduce(
+            (max, item) => Math.max(max, item.position ?? 0),
+            -1
+          ) + 1;
+        }
+        updatePayload = {
+          ...formData,
+          dueDate: formData.dueDate || null,
+          position
+        };
+      } else {
+        // Backend intentionally permits members to submit only this field.
+        updatePayload = { status: formData.status };
+      }
+
+      const response = await updateTeamTask(teamId, task._id, updatePayload);
 
       onSaved(response.task);
 
@@ -564,7 +580,7 @@ const formatAssignedMembers = (ids) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/50 p-3 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -575,7 +591,7 @@ const formatAssignedMembers = (ids) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-modal-title"
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)]"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-gray-200 p-5">
@@ -617,6 +633,7 @@ const formatAssignedMembers = (ids) => {
               name="title"
               value={formData.title}
               onChange={handleChange}
+              disabled={!canManageTasks}
               maxLength={100}
               required
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
@@ -633,6 +650,7 @@ const formatAssignedMembers = (ids) => {
               name="description"
               value={formData.description}
               onChange={handleChange}
+              disabled={!canManageTasks}
               maxLength={1000}
               rows={4}
               className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
@@ -652,7 +670,8 @@ const formatAssignedMembers = (ids) => {
                 name="status"
                 value={formData.status}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                disabled={!canChangeStatus}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
               >
                 <option value="todo">To Do</option>
                 <option value="in-progress">In Progress</option>
@@ -669,7 +688,8 @@ const formatAssignedMembers = (ids) => {
                 name="priority"
                 value={formData.priority}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                disabled={!canManageTasks}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -690,11 +710,13 @@ const formatAssignedMembers = (ids) => {
               name="dueDate"
               value={formData.dueDate}
               onChange={handleChange}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              disabled={!canManageTasks}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
             />
           </div>
 
-          {/* Assigned team members */}
+          {/* Only owners/admins can change task assignments. */}
+          {canManageTasks && (
           <section className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-4">
             <div className="mb-3 flex items-center gap-2">
               <span className="rounded-xl bg-indigo-600 p-2 text-white"><Users size={16} /></span>
@@ -726,6 +748,13 @@ const formatAssignedMembers = (ids) => {
               </div>
             )}
           </section>
+          )}
+
+          {!canManageTasks && (
+            <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-700">
+              You can update the status only when this task is assigned to you. Other task details are managed by team admins.
+            </p>
+          )}
 
           {/* Error */}
           {error && (
@@ -741,6 +770,7 @@ const formatAssignedMembers = (ids) => {
               type="button"
               onClick={handleDelete}
               disabled={saving || deleting}
+              hidden={!canManageTasks}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
             >
               <Trash2 size={16} />
@@ -1001,7 +1031,7 @@ const handleMemberChange = (userId, checked) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/50 p-3 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
@@ -1010,7 +1040,7 @@ const handleMemberChange = (userId, checked) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-task-title"
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)]"
       >
         <div className="flex items-center justify-between border-b border-gray-200 p-5">
           <div>
@@ -1209,14 +1239,22 @@ function TeamTaskBoard() {
   const [createTaskStatus, setCreateTaskStatus] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
 
+  const currentUserId = user?._id || user?.id;
   const currentMembership = members.find(
     (member) =>
-      String(member.user?._id) === String(user?.id) &&
+      String(member.user?._id) === String(currentUserId) &&
       member.status === "active"
   );
 
   const currentRole = currentMembership?.role;
   const canManageTasks = ["owner", "admin"].includes(currentRole);
+
+  useEffect(() => {
+    if (!successMessage) return undefined;
+    const timeoutId = window.setTimeout(() => setSuccessMessage(""), 3000);
+    return () => window.clearTimeout(timeoutId);
+  }, [successMessage]);
+
   const fetchBoardData = async () => {
     try {
       setLoading(true);
@@ -1253,7 +1291,7 @@ function TeamTaskBoard() {
   }, [teamId]);
 
   const handleDragEnd = async ({ active, over }) => {
-    if (!over || active.id === over.id) return;
+    if (!canManageTasks || !over || active.id === over.id) return;
 
     const activeTask = tasks.find(
       (task) => task._id === active.id
@@ -1357,6 +1395,7 @@ function TeamTaskBoard() {
           })
         )
       );
+      setSuccessMessage("Task status and board order updated successfully!");
     } catch (err) {
       setTasks(previousTasks);
 
@@ -1372,10 +1411,6 @@ function TeamTaskBoard() {
     setCreateTaskStatus(null);
 
     setSuccessMessage("Task created successfully!");
-
-    window.setTimeout(() => {
-      setSuccessMessage("");
-    }, 3000);
   };
 
   const handleTaskSaved = (updatedTask) => {
@@ -1388,6 +1423,7 @@ function TeamTaskBoard() {
     );
 
     setSelectedTask(null);
+    setSuccessMessage("Task updated successfully!");
   };
 
   const handleTaskDeleted = (taskId) => {
@@ -1396,6 +1432,7 @@ function TeamTaskBoard() {
     );
 
     setSelectedTask(null);
+    setSuccessMessage("Task moved to Trash successfully!");
   };
 
   if (loading) {
@@ -1548,6 +1585,8 @@ function TeamTaskBoard() {
           task={selectedTask}
           tasks={tasks}
           members={members}
+          canManageTasks={canManageTasks}
+          currentUserId={currentUserId}
           onClose={() => setSelectedTask(null)}
           onSaved={handleTaskSaved}
           onDeleted={handleTaskDeleted}
