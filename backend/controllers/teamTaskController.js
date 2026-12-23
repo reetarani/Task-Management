@@ -1,5 +1,6 @@
 
 const mongoose = require("mongoose");
+
 const Task = require("../models/Task");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
@@ -25,6 +26,16 @@ const isTeamManager = (membership) => {
 };
 
 // ==================================
+// Shared Task Population
+// ==================================
+
+const populateTaskUsers = (query) => {
+  return query
+    .populate("createdBy", "name email profilePicture")
+    .populate("assignedTo", "name email profilePicture");
+};
+
+// ==================================
 // Create Team Task
 // ==================================
 
@@ -41,7 +52,6 @@ const createTeamTask = async (req, res) => {
       assignedTo
     } = req.body;
 
-    // 1. Validate team ID
     if (!mongoose.isValidObjectId(teamId)) {
       return res.status(400).json({
         success: false,
@@ -49,7 +59,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 2. Validate title
     if (
       typeof title !== "string" ||
       !title.trim() ||
@@ -61,7 +70,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 3. Validate description
     if (
       description !== undefined &&
       (typeof description !== "string" || description.length > 1000)
@@ -72,7 +80,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 4. Validate status
     const allowedStatus = ["todo", "in-progress", "completed"];
 
     if (status !== undefined && !allowedStatus.includes(status)) {
@@ -82,7 +89,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 5. Validate priority
     const allowedPriority = ["low", "medium", "high"];
 
     if (priority !== undefined && !allowedPriority.includes(priority)) {
@@ -92,7 +98,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 6. Check whether team exists
     const team = await Team.findOne({
       _id: teamId,
       isActive: true
@@ -105,7 +110,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 7. Verify creator is an active team member
     const membership = await getActiveTeamMembership(
       teamId,
       req.user.id
@@ -125,7 +129,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 8. Validate assigned members
     const assignees = assignedTo === undefined ? [] : assignedTo;
 
     if (
@@ -155,7 +158,6 @@ const createTeamTask = async (req, res) => {
       });
     }
 
-    // 9. Validate due date
     let parsedDueDate = null;
 
     if (dueDate !== undefined && dueDate !== null && dueDate !== "") {
@@ -172,7 +174,6 @@ const createTeamTask = async (req, res) => {
       parsedDueDate = new Date(dueDate);
     }
 
-    // 10. Create team task
     const task = await Task.create({
       title: title.trim(),
       description: description?.trim() || "",
@@ -184,18 +185,18 @@ const createTeamTask = async (req, res) => {
       createdBy: req.user.id,
       assignedTo: uniqueAssignees
     });
+
     await logActivity({
       team: teamId,
       task: task._id,
       actor: req.user.id,
       action: "task_created",
       details: {
-        title: task.title,
-      },
+        title: task.title
+      }
     });
 
-    // 11. Create notifications for assigned members
-    // Do not notify the person who created the task.
+    // Notify assigned members except the creator.
     const recipients = uniqueAssignees.filter(
       (userId) => userId !== String(req.user.id)
     );
@@ -218,14 +219,13 @@ const createTeamTask = async (req, res) => {
           `Created ${notificationDocuments.length} task assignment notifications`
         );
       } catch (notificationError) {
-        // A notification failure should not undo task creation.
         console.error(
           "Task notification creation failed:",
           notificationError
         );
       }
     }
-    // Send email notifications to assigned members
+
     await sendTaskNotificationEmails(
       recipients.map((recipientId) => ({
         recipient: recipientId,
@@ -235,10 +235,10 @@ const createTeamTask = async (req, res) => {
       team.name,
       task.title
     );
-    // 12. Populate task details
-    const populatedTask = await Task.findById(task._id)
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email");
+
+    const populatedTask = await populateTaskUsers(
+      Task.findById(task._id)
+    );
 
     return res.status(201).json({
       success: true,
@@ -255,6 +255,11 @@ const createTeamTask = async (req, res) => {
     });
   }
 };
+
+// ==================================
+// Send Task Notification Emails
+// ==================================
+
 const sendTaskNotificationEmails = async (
   notificationItems,
   teamName,
@@ -309,80 +314,81 @@ TaskFlow`
         `${failedEmails.length} TaskFlow email(s) failed to send.`
       );
     }
+
   } catch (error) {
-    // Email failure must not interrupt task operations.
     console.error("Task email notification error:", error.message);
   }
 };
-// Get all tasks belonging to a team
+
+// ==================================
+// Get Team Tasks
+// ==================================
+
 const getTeamTasks = async (req, res) => {
   try {
     const { id: teamId } = req.params;
 
-    // 1. Validate team ID
-    if (!mongoose.Types.ObjectId.isValid(teamId)) {
+    if (!mongoose.isValidObjectId(teamId)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID",
+        message: "Invalid team ID"
       });
     }
 
-    // 2. Check whether the team exists and is active
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Verify logged-in user is an active team member
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
-    // 4. Fetch non-deleted tasks for this team
-    const tasks = await Task.find({
-      team: teamId,
-      isDeleted: false,
-    })
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email")
-      .sort({ createdAt: -1 });
+    const tasks = await populateTaskUsers(
+      Task.find({
+        team: teamId,
+        isDeleted: false
+      }).sort({ createdAt: -1 })
+    );
 
-    // 5. Send response
     return res.status(200).json({
       success: true,
       count: tasks.length,
       team: {
         id: team._id,
-        name: team.name,
+        name: team.name
       },
-      tasks,
+      tasks
     });
+
   } catch (error) {
     console.error("Get team tasks error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch team tasks",
+      message: "Failed to fetch team tasks"
     });
   }
 };
-// Update a team task
+
+// ==================================
+// Update Team Task
+// ==================================
 
 const updateTeamTask = async (req, res) => {
   try {
@@ -394,82 +400,82 @@ const updateTeamTask = async (req, res) => {
       status,
       priority,
       dueDate,
-      assignedTo,
+      assignedTo
     } = req.body || {};
 
-    // 1. Validate IDs
     if (
-      !mongoose.Types.ObjectId.isValid(teamId) ||
-      !mongoose.Types.ObjectId.isValid(taskId)
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(taskId)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID or task ID",
+        message: "Invalid team ID or task ID"
       });
     }
 
-    // 2. Check active team
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Check active team membership
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
-    // 4. Find task
     const task = await Task.findOne({
       _id: taskId,
       team: teamId,
-      isDeleted: false,
+      isDeleted: false
     });
 
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Team task not found",
+        message: "Team task not found"
       });
     }
 
     // Members can update status only on tasks assigned to them.
-    // Owner/Admin can update all task fields.
+    // Owners and admins can update all task fields.
     if (!isTeamManager(membership)) {
       const submittedFields = Object.keys(req.body || {});
+
       const hasForbiddenField = submittedFields.some(
         (field) => field !== "status"
       );
+
       const isAssignedToCurrentUser = task.assignedTo.some(
-        (assignedUserId) => String(assignedUserId) === String(req.user.id)
+        (assignedUserId) =>
+          String(assignedUserId) === String(req.user.id)
       );
 
-      if (hasForbiddenField || !isAssignedToCurrentUser || status === undefined) {
+      if (
+        hasForbiddenField ||
+        !isAssignedToCurrentUser ||
+        status === undefined
+      ) {
         return res.status(403).json({
           success: false,
-          message: "Members can only change the status of tasks assigned to them.",
+          message: "Members can only change the status of tasks assigned to them."
         });
       }
     }
 
-    // 5. Capture old values before updating
-    // Capture original values before updating
     const previousValues = {
       title: task.title,
       description: task.description,
@@ -481,58 +487,53 @@ const updateTeamTask = async (req, res) => {
       assignedTo: task.assignedTo.map((id) => String(id))
     };
 
-const previousAssigneeIds = previousValues.assignedTo;
-const previousStatus = previousValues.status;
+    const previousAssigneeIds = previousValues.assignedTo;
+    const previousStatus = previousValues.status;
 
-    // 6. Validate title
     if (title !== undefined) {
       if (typeof title !== "string" || !title.trim()) {
         return res.status(400).json({
           success: false,
-          message: "Task title cannot be empty",
+          message: "Task title cannot be empty"
         });
       }
 
       task.title = title.trim();
     }
 
-    // 7. Validate description
     if (description !== undefined) {
       if (typeof description !== "string") {
         return res.status(400).json({
           success: false,
-          message: "Invalid description",
+          message: "Invalid description"
         });
       }
 
       task.description = description.trim();
     }
 
-    // 8. Validate status
     if (status !== undefined) {
       if (!["todo", "in-progress", "completed"].includes(status)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid task status",
+          message: "Invalid task status"
         });
       }
 
       task.status = status;
     }
 
-    // 9. Validate priority
     if (priority !== undefined) {
       if (!["low", "medium", "high"].includes(priority)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid task priority",
+          message: "Invalid task priority"
         });
       }
 
       task.priority = priority;
     }
 
-    // 10. Validate due date
     if (dueDate !== undefined) {
       if (dueDate === null || dueDate === "") {
         task.dueDate = null;
@@ -542,7 +543,7 @@ const previousStatus = previousValues.status;
         if (Number.isNaN(parsedDate.getTime())) {
           return res.status(400).json({
             success: false,
-            message: "Invalid due date",
+            message: "Invalid due date"
           });
         }
 
@@ -550,12 +551,11 @@ const previousStatus = previousValues.status;
       }
     }
 
-    // 11. Validate assigned members
     if (assignedTo !== undefined) {
       if (!Array.isArray(assignedTo)) {
         return res.status(400).json({
           success: false,
-          message: "assignedTo must be an array",
+          message: "assignedTo must be an array"
         });
       }
 
@@ -565,109 +565,109 @@ const previousStatus = previousValues.status;
 
       if (
         uniqueAssignees.some(
-          (userId) => !mongoose.Types.ObjectId.isValid(userId)
+          (userId) => !mongoose.isValidObjectId(userId)
         )
       ) {
         return res.status(400).json({
           success: false,
-          message: "Invalid assigned member ID",
+          message: "Invalid assigned member ID"
         });
       }
 
       const activeMembers = await TeamMember.find({
         team: teamId,
         user: { $in: uniqueAssignees },
-        status: "active",
+        status: "active"
       });
 
       if (activeMembers.length !== uniqueAssignees.length) {
         return res.status(400).json({
           success: false,
-          message: "One or more assigned users are not active team members",
+          message: "One or more assigned users are not active team members"
         });
       }
 
       task.assignedTo = uniqueAssignees;
     }
 
-    // 12. Save task
     await task.save();
-    // Record task changes in Activity History
-      const changes = {};
 
-      if (previousValues.title !== task.title) {
-        changes.title = {
-          from: previousValues.title,
-          to: task.title
-        };
-      }
+    // Record task changes in Activity History.
+    const changes = {};
 
-      if (previousValues.description !== task.description) {
-        changes.description = {
-          from: previousValues.description,
-          to: task.description
-        };
-      }
+    if (previousValues.title !== task.title) {
+      changes.title = {
+        from: previousValues.title,
+        to: task.title
+      };
+    }
 
-      if (previousValues.status !== task.status) {
-        changes.status = {
-          from: previousValues.status,
-          to: task.status
-        };
-      }
+    if (previousValues.description !== task.description) {
+      changes.description = {
+        from: previousValues.description,
+        to: task.description
+      };
+    }
 
-      if (previousValues.priority !== task.priority) {
-        changes.priority = {
-          from: previousValues.priority,
-          to: task.priority
-        };
-      }
+    if (previousValues.status !== task.status) {
+      changes.status = {
+        from: previousValues.status,
+        to: task.status
+      };
+    }
 
-      const newDueDate = task.dueDate
-        ? new Date(task.dueDate).toISOString()
-        : null;
+    if (previousValues.priority !== task.priority) {
+      changes.priority = {
+        from: previousValues.priority,
+        to: task.priority
+      };
+    }
 
-      if (previousValues.dueDate !== newDueDate) {
-        changes.dueDate = {
-          from: previousValues.dueDate,
-          to: newDueDate
-        };
-      }
+    const newDueDate = task.dueDate
+      ? new Date(task.dueDate).toISOString()
+      : null;
 
-      const currentAssigneeIds = task.assignedTo.map(
-        (id) => String(id)
-      );
+    if (previousValues.dueDate !== newDueDate) {
+      changes.dueDate = {
+        from: previousValues.dueDate,
+        to: newDueDate
+      };
+    }
 
-      if (
-        JSON.stringify(previousAssigneeIds.slice().sort()) !==
-        JSON.stringify(currentAssigneeIds.slice().sort())
+    const currentAssigneeIds = task.assignedTo.map(
+      (id) => String(id)
+    );
+
+    if (
+      JSON.stringify(previousAssigneeIds.slice().sort()) !==
+      JSON.stringify(currentAssigneeIds.slice().sort())
+    ) {
+      changes.assignedTo = {
+        from: previousAssigneeIds,
+        to: currentAssigneeIds
+      };
+    }
+
+    if (Object.keys(changes).length > 0) {
+      let action = "task_updated";
+
+      if (changes.status && Object.keys(changes).length === 1) {
+        action = "task_status_changed";
+      } else if (
+        changes.assignedTo &&
+        Object.keys(changes).length === 1
       ) {
-        changes.assignedTo = {
-          from: previousAssigneeIds,
-          to: currentAssigneeIds
-        };
+        action = "task_reassigned";
       }
 
-      if (Object.keys(changes).length > 0) {
-        let action = "task_updated";
-
-        if (changes.status && Object.keys(changes).length === 1) {
-          action = "task_status_changed";
-        } else if (
-          changes.assignedTo &&
-          Object.keys(changes).length === 1
-        ) {
-          action = "task_reassigned";
-        }
-
-        await logActivity({
-          team: teamId,
-          task: task._id,
-          actor: req.user.id,
-          action,
-          details: changes
-        });
-      }
+      await logActivity({
+        team: teamId,
+        task: task._id,
+        actor: req.user.id,
+        action,
+        details: changes
+      });
+    }
 
     const newlyAssigned = currentAssigneeIds.filter(
       (id) => !previousAssigneeIds.includes(id)
@@ -675,7 +675,7 @@ const previousStatus = previousValues.status;
 
     const notifications = [];
 
-    // 14. Notify newly assigned members
+    // Notify newly assigned members.
     for (const recipientId of newlyAssigned) {
       if (recipientId === String(req.user.id)) continue;
 
@@ -686,11 +686,10 @@ const previousStatus = previousValues.status;
         task: task._id,
         type: "task_reassigned",
         title: "Task reassigned",
-        message: `You have been assigned to "${task.title}" in ${team.name}.`,
+        message: `You have been assigned to "${task.title}" in ${team.name}.`
       });
     }
 
-    // 15. Detect status changes
     const statusChanged = previousStatus !== task.status;
 
     if (statusChanged) {
@@ -704,10 +703,9 @@ const previousStatus = previousValues.status;
           ? "Task completed"
           : "Task status updated";
 
-      // Notify creator and current assignees
       const recipients = [
         String(task.createdBy),
-        ...currentAssigneeIds,
+        ...currentAssigneeIds
       ];
 
       const uniqueRecipients = [
@@ -717,8 +715,6 @@ const previousStatus = previousValues.status;
       for (const recipientId of uniqueRecipients) {
         if (recipientId === String(req.user.id)) continue;
 
-        // Avoid duplicate notification if this member
-        // was already notified about reassignment.
         const alreadyNotified = notifications.some(
           (item) => String(item.recipient) === recipientId
         );
@@ -732,12 +728,11 @@ const previousStatus = previousValues.status;
           task: task._id,
           type: notificationType,
           title: notificationTitle,
-          message: `The status of "${task.title}" changed to ${task.status}.`,
+          message: `The status of "${task.title}" changed to ${task.status}.`
         });
       }
     }
 
-    // 16. Save notifications
     if (notifications.length > 0) {
       try {
         await Notification.insertMany(notifications);
@@ -752,21 +747,21 @@ const previousStatus = previousValues.status;
         );
       }
     }
-    // Send email notifications for reassignment and status changes
+
     await sendTaskNotificationEmails(
       notifications,
       team.name,
       task.title
     );
-    // 17. Return updated task
-    const updatedTask = await Task.findById(task._id)
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email");
+
+    const updatedTask = await populateTaskUsers(
+      Task.findById(task._id)
+    );
 
     return res.status(200).json({
       success: true,
       message: "Team task updated successfully",
-      task: updatedTask,
+      task: updatedTask
     });
 
   } catch (error) {
@@ -774,89 +769,86 @@ const previousStatus = previousValues.status;
 
     return res.status(500).json({
       success: false,
-      message: "Failed to update team task",
+      message: "Failed to update team task"
     });
   }
 };
 
+// ==================================
+// Soft Delete Team Task
+// ==================================
 
-// Soft delete a team task
 const deleteTeamTask = async (req, res) => {
   try {
     const { id: teamId, taskId } = req.params;
 
-    // 1. Validate IDs
     if (
-      !mongoose.Types.ObjectId.isValid(teamId) ||
-      !mongoose.Types.ObjectId.isValid(taskId)
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(taskId)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID or task ID",
+        message: "Invalid team ID or task ID"
       });
     }
 
-    // 2. Verify active team
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Verify active membership
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
     if (!isTeamManager(membership)) {
       return res.status(403).json({
         success: false,
-        message: "Only team owners and admins can perform this action.",
+        message: "Only team owners and admins can perform this action."
       });
     }
 
-    // 4. Find task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
       team: teamId,
-      isDeleted: false,
+      isDeleted: false
     });
 
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Team task not found",
+        message: "Team task not found"
       });
     }
 
-    // 5. Soft delete
     task.isDeleted = true;
     task.deletedAt = new Date();
 
     await task.save();
+
     await logActivity({
       team: teamId,
       task: task._id,
       actor: req.user.id,
       action: "task_deleted",
       details: {
-        title: task.title,
-      },
+        title: task.title
+      }
     });
 
     return res.status(200).json({
@@ -864,7 +856,7 @@ const deleteTeamTask = async (req, res) => {
       message: "Team task moved to trash successfully",
       taskId: task._id,
       isDeleted: task.isDeleted,
-      deletedAt: task.deletedAt,
+      deletedAt: task.deletedAt
     });
 
   } catch (error) {
@@ -872,97 +864,96 @@ const deleteTeamTask = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to delete team task",
+      message: "Failed to delete team task"
     });
   }
 };
+
+// ==================================
+// Restore Team Task
+// ==================================
 
 const restoreTeamTask = async (req, res) => {
   try {
     const { id: teamId, taskId } = req.params;
 
-    // 1. Validate IDs
     if (
-      !mongoose.Types.ObjectId.isValid(teamId) ||
-      !mongoose.Types.ObjectId.isValid(taskId)
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(taskId)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID or task ID",
+        message: "Invalid team ID or task ID"
       });
     }
 
-    // 2. Check active team
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Check active membership
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
     if (!isTeamManager(membership)) {
       return res.status(403).json({
         success: false,
-        message: "Only team owners and admins can perform this action.",
+        message: "Only team owners and admins can perform this action."
       });
     }
 
-    // 4. Find deleted task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
       team: teamId,
-      isDeleted: true,
+      isDeleted: true
     });
 
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Deleted team task not found",
+        message: "Deleted team task not found"
       });
     }
 
-    // 5. Restore task
     task.isDeleted = false;
     task.deletedAt = null;
 
     await task.save();
+
     await logActivity({
       team: teamId,
       task: task._id,
       actor: req.user.id,
       action: "task_restored",
       details: {
-        title: task.title,
-      },
+        title: task.title
+      }
     });
-    // 6. Populate task details
-    const restoredTask = await Task.findById(task._id)
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email");
+
+    const restoredTask = await populateTaskUsers(
+      Task.findById(task._id)
+    );
 
     return res.status(200).json({
       success: true,
       message: "Team task restored successfully",
-      task: restoredTask,
+      task: restoredTask
     });
 
   } catch (error) {
@@ -970,75 +961,72 @@ const restoreTeamTask = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to restore team task",
+      message: "Failed to restore team task"
     });
   }
 };
+
+// ==================================
+// Get Team Trash
+// ==================================
 
 const getTeamTrash = async (req, res) => {
   try {
     const { id: teamId } = req.params;
 
-    // 1. Validate team ID
-    if (!mongoose.Types.ObjectId.isValid(teamId)) {
+    if (!mongoose.isValidObjectId(teamId)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID",
+        message: "Invalid team ID"
       });
     }
 
-    // 2. Check active team
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Check active membership
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
     if (!isTeamManager(membership)) {
       return res.status(403).json({
         success: false,
-        message: "Only team owners and admins can perform this action.",
+        message: "Only team owners and admins can perform this action."
       });
     }
 
-    // 4. Get deleted team tasks
-    const tasks = await Task.find({
-      team: teamId,
-      isDeleted: true,
-    })
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name email")
-      .sort({ deletedAt: -1 });
+    const tasks = await populateTaskUsers(
+      Task.find({
+        team: teamId,
+        isDeleted: true
+      }).sort({ deletedAt: -1 })
+    );
 
-    // 5. Return response
     return res.status(200).json({
       success: true,
       count: tasks.length,
       team: {
         id: team._id,
-        name: team.name,
+        name: team.name
       },
-      tasks,
+      tasks
     });
 
   } catch (error) {
@@ -1046,93 +1034,93 @@ const getTeamTrash = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch team trash",
+      message: "Failed to fetch team trash"
     });
   }
 };
+
+// ==================================
+// Permanently Delete Team Task
+// ==================================
 
 const permanentlyDeleteTeamTask = async (req, res) => {
   try {
     const { id: teamId, taskId } = req.params;
 
-    // 1. Validate IDs
     if (
-      !mongoose.Types.ObjectId.isValid(teamId) ||
-      !mongoose.Types.ObjectId.isValid(taskId)
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(taskId)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid team ID or task ID",
+        message: "Invalid team ID or task ID"
       });
     }
 
-    // 2. Check active team
     const team = await Team.findOne({
       _id: teamId,
-      isActive: true,
+      isActive: true
     });
 
     if (!team) {
       return res.status(404).json({
         success: false,
-        message: "Team not found",
+        message: "Team not found"
       });
     }
 
-    // 3. Check active membership
-    const membership = await TeamMember.findOne({
-      team: teamId,
-      user: req.user.id,
-      status: "active",
-    });
+    const membership = await getActiveTeamMembership(
+      teamId,
+      req.user.id
+    );
 
     if (!membership) {
       return res.status(403).json({
         success: false,
-        message: "You are not an active member of this team",
+        message: "You are not an active member of this team"
       });
     }
 
     if (!isTeamManager(membership)) {
       return res.status(403).json({
         success: false,
-        message: "Only team owners and admins can perform this action.",
+        message: "Only team owners and admins can perform this action."
       });
     }
 
-    // 4. Find only a deleted task belonging to this team
     const task = await Task.findOne({
       _id: taskId,
       team: teamId,
-      isDeleted: true,
+      isDeleted: true
     });
 
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Deleted team task not found",
+        message: "Deleted team task not found"
       });
     }
 
-    // 5. Permanently remove task
     await Task.deleteOne({
       _id: task._id,
       team: teamId,
-      isDeleted: true,
+      isDeleted: true
     });
+
     await logActivity({
       team: teamId,
       task: task._id,
       actor: req.user.id,
       action: "task_permanently_deleted",
       details: {
-        title: task.title,
-      },
+        title: task.title
+      }
     });
+
     return res.status(200).json({
       success: true,
       message: "Team task permanently deleted",
-      taskId: task._id,
+      taskId: task._id
     });
 
   } catch (error) {
@@ -1140,7 +1128,7 @@ const permanentlyDeleteTeamTask = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to permanently delete team task",
+      message: "Failed to permanently delete team task"
     });
   }
 };

@@ -44,6 +44,7 @@ import {
 } from "../services/teamService";
 
 import { useParams, Link, useNavigate } from "react-router-dom";
+import UserAvatar from "../components/UserAvatar";
 
 // ==================================
 // Kanban Columns
@@ -237,10 +238,9 @@ function TaskCard({ task, onOpen, canDrag }) {
             {task.assignedTo.map((item, index) => {
               const member = getAssignedMember(item);
               const label = member?.name || member?.email || "Team member";
-              const initials = label.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
               return (
                 <span key={getMemberId(item) || index} className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 py-1 pl-1 pr-2.5 text-[11px] font-semibold text-indigo-700">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-[9px] font-bold text-white">{initials || "TM"}</span>
+                  <UserAvatar user={member || { name: label }} size="xs" />
                   <span className="max-w-28 truncate">{label}</span>
                 </span>
               );
@@ -636,8 +636,7 @@ const formatAssignedMembers = (ids) => {
               disabled={!canManageTasks}
               maxLength={100}
               required
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            />
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100"            />
           </div>
 
           {/* Description */}
@@ -653,8 +652,7 @@ const formatAssignedMembers = (ids) => {
               disabled={!canManageTasks}
               maxLength={1000}
               rows={4}
-              className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              placeholder="Enter task description..."
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100"              placeholder="Enter task description..."
             />
           </div>
 
@@ -671,8 +669,7 @@ const formatAssignedMembers = (ids) => {
                 value={formData.status}
                 onChange={handleChange}
                 disabled={!canChangeStatus}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
-              >
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100"              >
                 <option value="todo">To Do</option>
                 <option value="in-progress">In Progress</option>
                 <option value="completed">Completed</option>
@@ -689,8 +686,7 @@ const formatAssignedMembers = (ids) => {
                 value={formData.priority}
                 onChange={handleChange}
                 disabled={!canManageTasks}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
-              >
+className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100 [color-scheme:light]"              >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
@@ -711,8 +707,7 @@ const formatAssignedMembers = (ids) => {
               value={formData.dueDate}
               onChange={handleChange}
               disabled={!canManageTasks}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100"
-            />
+className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100 [color-scheme:light]"            />
           </div>
 
           {/* Only owners/admins can change task assignments. */}
@@ -736,7 +731,7 @@ const formatAssignedMembers = (ids) => {
                   return (
                     <label key={user._id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${checked ? "border-indigo-300 bg-indigo-100/70" : "border-slate-200 bg-white hover:border-indigo-200"}`}>
                       <input type="checkbox" checked={checked} onChange={(event) => handleMemberChange(user._id, event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{(user.name || user.email || "U").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")}</span>
+                      <UserAvatar user={user} size="md" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-slate-800">{user.name || "Unnamed member"}</span>
                         <span className="block truncate text-xs text-slate-500">{user.email}</span>
@@ -877,13 +872,16 @@ const formatAssignedMembers = (ids) => {
             </div>
 
             <div className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-              <p className="text-sm text-gray-800">
-                <span className="font-semibold">
-                  {activity.actor?.name || "Someone"}
-                </span>{" "}
-                {actionLabels[activity.action] ||
-                  activity.action?.replaceAll("_", " ")}
-              </p>
+              <div className="flex items-center gap-2">
+                <UserAvatar user={activity.actor} size="sm" />
+                <p className="text-sm text-gray-800">
+                  <span className="font-semibold">
+                    {activity.actor?.name || "Someone"}
+                  </span>{" "}
+                  {actionLabels[activity.action] ||
+                    activity.action?.replaceAll("_", " ")}
+                </p>
+              </div>
 
               {activity.details &&
                 Object.entries(activity.details).map(([key, value]) => {
@@ -1177,6 +1175,7 @@ const handleMemberChange = (userId, checked) => {
                         className="h-4 w-4 rounded border-gray-300 text-blue-600"
                         />
 
+                        <UserAvatar user={user} size="sm" />
                         <div>
                         <p className="text-sm font-medium text-gray-800">
                             {user.name}
@@ -1523,7 +1522,7 @@ function TeamTaskBoard() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-4 shadow-sm">
           <p className="text-xs text-gray-500">Total Tasks</p>
-          <p className="mt-2 text-2xl font-bold">{tasks.length}</p>
+          <p className="mt-2 text-2xl font-bold text-slate-900">{tasks.length}</p>
         </div>
 
         <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-4 shadow-sm">

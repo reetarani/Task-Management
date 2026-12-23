@@ -6,6 +6,11 @@ const TeamMember = require("../models/TeamMember");
 const User = require("../models/User");
 const { sendEmail } = require("../utils/emailService");
 const Notification = require("../models/Notification");
+
+// ==================================
+// HTML Escape Helper
+// ==================================
+
 const escapeHtml = (value = "") =>
   String(value).replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
@@ -14,7 +19,12 @@ const escapeHtml = (value = "") =>
     '"': "&quot;",
     "'": "&#39;"
   })[char]);
-  const sendTeamInvitationEmail = async ({
+
+// ==================================
+// Send Team Invitation Email
+// ==================================
+
+const sendTeamInvitationEmail = async ({
   invitedUser,
   team,
   inviterUser
@@ -67,16 +77,17 @@ TaskFlow Team`,
     `
   });
 };
+
 // ==================================
 // Create Team
 // ==================================
+
 const createTeam = async (req, res) => {
   let team;
 
   try {
     const { name, description } = req.body;
 
-    // Validate team name
     if (
       typeof name !== "string" ||
       !name.trim() ||
@@ -89,7 +100,6 @@ const createTeam = async (req, res) => {
       });
     }
 
-    // Validate description
     if (
       description !== undefined &&
       (
@@ -105,7 +115,6 @@ const createTeam = async (req, res) => {
 
     const userId = req.user.id;
 
-    // Create team
     team = await Team.create({
       name: name.trim(),
       description: description?.trim() || "",
@@ -113,7 +122,6 @@ const createTeam = async (req, res) => {
       createdBy: userId
     });
 
-    // Automatically register creator as owner
     await TeamMember.create({
       team: team._id,
       user: userId,
@@ -132,7 +140,6 @@ const createTeam = async (req, res) => {
   } catch (error) {
     console.error("Create team error:", error);
 
-    // Remove team if owner membership creation fails
     if (team) {
       await Team.deleteOne({ _id: team._id }).catch(
         (cleanupError) => {
@@ -151,6 +158,7 @@ const createTeam = async (req, res) => {
 // ==================================
 // Get My Teams
 // ==================================
+
 const getMyTeams = async (req, res) => {
   try {
     const memberships = await TeamMember.find({
@@ -249,7 +257,7 @@ const inviteTeamMember = async (req, res) => {
       });
     }
 
-    if (invitedUser._id.toString() === req.user.id) {
+    if (String(invitedUser._id) === String(req.user.id)) {
       return res.status(400).json({
         success: false,
         message: "You cannot invite yourself"
@@ -280,9 +288,9 @@ const inviteTeamMember = async (req, res) => {
     });
 
     const inviterUser = await User.findById(req.user.id)
-      .select("name email");
+      .select("name email profilePicture");
 
-    // Create in-app notification for the invited member.
+    // Create in-app notification.
     try {
       await Notification.create({
         recipient: invitedUser._id,
@@ -293,7 +301,10 @@ const inviteTeamMember = async (req, res) => {
         message: `${inviterUser?.name || "A team administrator"} invited you to join the team "${team.name}". Please review and accept your invitation.`
       });
     } catch (notificationError) {
-      // Notification failure should not prevent the invitation email.
+      console.error(
+        "Team invitation notification error:",
+        notificationError.message
+      );
     }
 
     let emailSent = false;
@@ -307,7 +318,10 @@ const inviteTeamMember = async (req, res) => {
 
       emailSent = true;
     } catch (emailError) {
-      // The invitation remains pending even if email delivery fails.
+      console.error(
+        "Team invitation email error:",
+        emailError.message
+      );
     }
 
     return res.status(201).json({
@@ -320,6 +334,8 @@ const inviteTeamMember = async (req, res) => {
     });
 
   } catch (error) {
+    console.error("Invite team member error:", error);
+
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
@@ -334,8 +350,6 @@ const inviteTeamMember = async (req, res) => {
   }
 };
 
-
-
 // ==================================
 // Resend Team Invitation
 // ==================================
@@ -344,7 +358,6 @@ const resendTeamInvitation = async (req, res) => {
   try {
     const { id: teamId, memberId } = req.params;
 
-    // Validate IDs
     if (
       !mongoose.isValidObjectId(teamId) ||
       !mongoose.isValidObjectId(memberId)
@@ -355,7 +368,6 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Check whether team exists and is active
     const team = await Team.findOne({
       _id: teamId,
       isActive: true
@@ -368,7 +380,6 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Verify requester is an active owner or admin
     const requester = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -383,7 +394,6 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Find pending invitation
     const invitation = await TeamMember.findOne({
       _id: memberId,
       team: teamId,
@@ -397,9 +407,8 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Find invited user
     const invitedUser = await User.findById(invitation.user)
-      .select("name email");
+      .select("name email profilePicture");
 
     if (!invitedUser) {
       return res.status(404).json({
@@ -408,9 +417,8 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Find current inviter
     const inviterUser = await User.findById(req.user.id)
-      .select("name email");
+      .select("name email profilePicture");
 
     if (!inviterUser) {
       return res.status(404).json({
@@ -419,7 +427,6 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Send invitation email first
     try {
       await sendTeamInvitationEmail({
         invitedUser,
@@ -427,7 +434,6 @@ const resendTeamInvitation = async (req, res) => {
         inviterUser
       });
 
-      // Renew invitation expiry after successful email submission
       invitation.expiresAt = new Date(
         Date.now() + 7 * 24 * 60 * 60 * 1000
       );
@@ -449,7 +455,6 @@ const resendTeamInvitation = async (req, res) => {
       });
     }
 
-    // Success response
     return res.status(200).json({
       success: true,
       message: "Invitation resent successfully",
@@ -467,10 +472,10 @@ const resendTeamInvitation = async (req, res) => {
   }
 };
 
-
 // ==================================
 // Get Team Members
 // ==================================
+
 const getTeamMembers = async (req, res) => {
   try {
     const { id: teamId } = req.params;
@@ -482,7 +487,6 @@ const getTeamMembers = async (req, res) => {
       });
     }
 
-    // Verify active membership
     const requester = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -507,8 +511,8 @@ const getTeamMembers = async (req, res) => {
     }
 
     const members = await TeamMember.find(filter)
-      .populate("user", "name email")
-      .populate("invitedBy", "name email")
+      .populate("user", "name email profilePicture")
+      .populate("invitedBy", "name email profilePicture")
       .sort({ createdAt: 1 });
 
     return res.status(200).json({
@@ -527,16 +531,15 @@ const getTeamMembers = async (req, res) => {
   }
 };
 
-
 // ==================================
 // Update Team Member Role
 // ==================================
+
 const updateTeamMemberRole = async (req, res) => {
   try {
     const { id: teamId, memberId } = req.params;
     const { role } = req.body;
 
-    // Validate IDs
     if (
       !mongoose.isValidObjectId(teamId) ||
       !mongoose.isValidObjectId(memberId)
@@ -547,7 +550,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Validate requested role
     if (!["admin", "member"].includes(role)) {
       return res.status(400).json({
         success: false,
@@ -555,7 +557,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Check active team
     const team = await Team.findOne({
       _id: teamId,
       isActive: true
@@ -568,7 +569,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Only the active team owner can change roles
     const ownerMembership = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -583,7 +583,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Find target active member
     const member = await TeamMember.findOne({
       _id: memberId,
       team: teamId,
@@ -597,7 +596,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Protect team owner
     if (member.role === "owner") {
       return res.status(403).json({
         success: false,
@@ -605,7 +603,6 @@ const updateTeamMemberRole = async (req, res) => {
       });
     }
 
-    // Prevent unnecessary updates
     if (member.role === role) {
       return res.status(400).json({
         success: false,
@@ -616,10 +613,14 @@ const updateTeamMemberRole = async (req, res) => {
     member.role = role;
     await member.save();
 
+    const updatedMember = await TeamMember.findById(member._id)
+      .populate("user", "name email profilePicture")
+      .populate("invitedBy", "name email profilePicture");
+
     return res.status(200).json({
       success: true,
       message: `Member role updated to ${role} successfully`,
-      member
+      member: updatedMember
     });
 
   } catch (error) {
@@ -635,11 +636,11 @@ const updateTeamMemberRole = async (req, res) => {
 // ==================================
 // Remove Team Member
 // ==================================
+
 const removeTeamMember = async (req, res) => {
   try {
     const { id: teamId, memberId } = req.params;
 
-    // Validate IDs
     if (
       !mongoose.isValidObjectId(teamId) ||
       !mongoose.isValidObjectId(memberId)
@@ -650,7 +651,6 @@ const removeTeamMember = async (req, res) => {
       });
     }
 
-    // Check active team
     const team = await Team.findOne({
       _id: teamId,
       isActive: true
@@ -663,7 +663,6 @@ const removeTeamMember = async (req, res) => {
       });
     }
 
-    // Only the active team owner can remove members
     const ownerMembership = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -678,7 +677,6 @@ const removeTeamMember = async (req, res) => {
       });
     }
 
-    // Find the target active membership
     const member = await TeamMember.findOne({
       _id: memberId,
       team: teamId,
@@ -692,7 +690,6 @@ const removeTeamMember = async (req, res) => {
       });
     }
 
-    // Never allow removal of the owner
     if (member.role === "owner") {
       return res.status(403).json({
         success: false,
@@ -766,7 +763,7 @@ const acceptTeamInvitation = async (req, res) => {
       }
     )
       .populate("team", "name description")
-      .populate("user", "name email");
+      .populate("user", "name email profilePicture");
 
     if (!invitation) {
       return res.status(404).json({
@@ -791,9 +788,10 @@ const acceptTeamInvitation = async (req, res) => {
   }
 };
 
- // ==================================
+// ==================================
 // Get Pending Invitations
 // ==================================
+
 const getPendingInvitations = async (req, res) => {
   try {
     const now = new Date();
@@ -806,13 +804,15 @@ const getPendingInvitations = async (req, res) => {
         {
           expiresAt: { $exists: false },
           createdAt: {
-            $gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+            $gt: new Date(
+              Date.now() - 7 * 24 * 60 * 60 * 1000
+            )
           }
         }
       ]
     })
       .populate("team", "name description")
-      .populate("invitedBy", "name email")
+      .populate("invitedBy", "name email profilePicture")
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
