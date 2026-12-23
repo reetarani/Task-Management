@@ -511,8 +511,7 @@ function TaskDetailsModal({
               onChange={handleChange}
               maxLength={100}
               required
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            />
+              className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100"            />
           </div>
 
           {/* Description */}
@@ -527,8 +526,7 @@ function TaskDetailsModal({
               onChange={handleChange}
               maxLength={1000}
               rows={4}
-              className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              placeholder="Enter task description..."
+              className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100"              placeholder="Enter task description..."
             />
           </div>
 
@@ -544,8 +542,7 @@ function TaskDetailsModal({
                 name="status"
                 value={formData.status}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-              >
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100 [color-scheme:light]"              >
                 <option value="todo">To Do</option>
                 <option value="in-progress">In Progress</option>
                 <option value="completed">Completed</option>
@@ -561,8 +558,7 @@ function TaskDetailsModal({
                 name="priority"
                 value={formData.priority}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-              >
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100 [color-scheme:light]"              >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
@@ -582,8 +578,7 @@ function TaskDetailsModal({
               name="dueDate"
               value={formData.dueDate}
               onChange={handleChange}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            />
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm !text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:!text-slate-700 disabled:opacity-100 [color-scheme:light]"            />
           </div>
 
           {/* Error */}
