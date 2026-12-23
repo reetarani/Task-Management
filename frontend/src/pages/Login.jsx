@@ -79,7 +79,8 @@ function Login() {
             onChange={handleChange}
             placeholder="Enter your email"
             required
-          />
+            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-4 text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none"              
+            />
 
           {/* Password with Show/Hide */}
           <div>
@@ -95,8 +96,8 @@ function Login() {
                 onChange={handleChange}
                 placeholder="Enter your password"
                 required
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-16 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-              />
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-4 text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none" 
+                />
 
               <button
                 type="button"
