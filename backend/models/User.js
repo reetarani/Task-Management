@@ -29,6 +29,16 @@ const userSchema = new mongoose.Schema(
       enum: ["user", "admin"],
       default: "user"
     },
+    profilePicture: {
+      type: String,
+      default: ""
+    },
+    bio: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: ""
+    },
     resetPasswordToken: {
     type: String,
     default: null,

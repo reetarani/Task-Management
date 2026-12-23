@@ -4,6 +4,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { sendEmail } = require("../utils/emailService");
+const cloudinary = require("../config/cloudinary");
 // ==============================
 // Register User
 // ==============================
@@ -221,7 +222,9 @@ const loginUser = async (req, res) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                profilePicture: user.profilePicture || "",
+                bio: user.bio || ""
             }
         });
 
@@ -258,7 +261,7 @@ const logoutUser = (req, res) => {
 const getMe = async (req, res) => {
     try {
         const user = await User.findById(req.user.id)
-            .select("name email role");
+            .select("name email role profilePicture bio");
 
         if (!user) {
             return res.status(404).json({
@@ -273,7 +276,9 @@ const getMe = async (req, res) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                profilePicture: user.profilePicture || "",
+                bio: user.bio || ""
             }
         });
 
@@ -290,10 +295,12 @@ const getMe = async (req, res) => {
 // ==============================
 // Update Logged-in User Profile
 // ==============================
+
 const updateProfile = async (req, res) => {
     try {
-        const { name, email } = req.body;
+        const { name, email, bio } = req.body;
 
+        // Validate required fields
         if (
             typeof name !== "string" ||
             typeof email !== "string" ||
@@ -306,13 +313,29 @@ const updateProfile = async (req, res) => {
             });
         }
 
+        // Validate bio when supplied
+        if (bio !== undefined && typeof bio !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: "Bio must be valid text"
+            });
+        }
+
         const cleanName = name.trim();
         const cleanEmail = email.trim().toLowerCase();
+        const cleanBio = typeof bio === "string" ? bio.trim() : undefined;
 
         if (cleanName.length > 100) {
             return res.status(400).json({
                 success: false,
                 message: "Name cannot exceed 100 characters"
+            });
+        }
+
+        if (cleanBio !== undefined && cleanBio.length > 500) {
+            return res.status(400).json({
+                success: false,
+                message: "Bio cannot exceed 500 characters"
             });
         }
 
@@ -323,6 +346,7 @@ const updateProfile = async (req, res) => {
             });
         }
 
+        // Check duplicate email
         const existingUser = await User.findOne({
             email: cleanEmail,
             _id: { $ne: req.user.id }
@@ -335,19 +359,27 @@ const updateProfile = async (req, res) => {
             });
         }
 
+        // Update profile fields
+        const updateFields = {
+            name: cleanName,
+            email: cleanEmail
+        };
+
+        // Preserve existing bio if an older client doesn't send it
+        if (cleanBio !== undefined) {
+            updateFields.bio = cleanBio;
+        }
+
         const user = await User.findByIdAndUpdate(
             req.user.id,
             {
-                $set: {
-                    name: cleanName,
-                    email: cleanEmail
-                }
+                $set: updateFields
             },
             {
                 new: true,
                 runValidators: true
             }
-        ).select("name email role");
+        ).select("name email role profilePicture bio");
 
         if (!user) {
             return res.status(404).json({
@@ -363,7 +395,9 @@ const updateProfile = async (req, res) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                profilePicture: user.profilePicture || "",
+                bio: user.bio || ""
             }
         });
 
@@ -384,6 +418,78 @@ const updateProfile = async (req, res) => {
     }
 };
 
+// ==============================
+// Upload Profile Picture
+// ==============================
+const updateProfilePicture = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: "Please select a profile picture"
+            });
+        }
+
+        const user = await User.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        const uploadResult = await new Promise((resolve, reject) => {
+            const uploadStream = cloudinary.uploader.upload_stream(
+                {
+                    folder: "taskflow/profile-pictures",
+                    resource_type: "image",
+                    transformation: [
+                        {
+                            width: 500,
+                            height: 500,
+                            crop: "fill",
+                            gravity: "face"
+                        }
+                    ]
+                },
+                (error, result) => {
+                    if (error) {
+                        return reject(error);
+                    }
+
+                    resolve(result);
+                }
+            );
+
+            uploadStream.end(req.file.buffer);
+        });
+
+        user.profilePicture = uploadResult.secure_url;
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile picture updated successfully",
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                profilePicture: user.profilePicture,
+                bio: user.bio || ""
+            }
+        });
+
+    } catch (error) {
+        console.error("Profile picture upload error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to upload profile picture. Please try again."
+        });
+    }
+};
 
 // ==============================
 // Change Logged-in User Password
@@ -631,6 +737,7 @@ module.exports = {
     logoutUser,
     getMe,
     updateProfile,
+    updateProfilePicture,
     changePassword,
     forgotPassword,
     resetPassword

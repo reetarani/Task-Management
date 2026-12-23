@@ -9,12 +9,14 @@ const {
     logoutUser,
     getMe,
     updateProfile,
+    updateProfilePicture,
     changePassword,
     forgotPassword,
     resetPassword
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
+const uploadProfilePicture = require("../middleware/uploadProfilePicture");     
 
 // Registration
 router.post("/register", registerUser);
@@ -34,6 +36,13 @@ router.post("/forgot-password", forgotPassword);
 router.post("/reset-password/:token", resetPassword);
 // Update logged-in user profile
 router.patch("/me", protect, updateProfile);
+// Upload logged-in user's profile picture
+router.patch(
+    "/profile-picture",
+    protect,
+    uploadProfilePicture.single("profilePicture"),
+    updateProfilePicture
+);
 
 // Change logged-in user password
 router.patch("/change-password", protect, changePassword);

@@ -10,7 +10,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Eye,
-  EyeOff
+  EyeOff,
+  Camera
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -89,10 +90,14 @@ function Profile() {
   // Profile form state
   const [profileData, setProfileData] = useState({
     name: "",
-    email: ""
+    email: "",
+    bio: ""
   });
 
   const [profileLoading, setProfileLoading] = useState(false);
+  const [pictureLoading, setPictureLoading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+
   const [profileMessage, setProfileMessage] = useState({
     type: "",
     text: ""
@@ -106,6 +111,7 @@ function Profile() {
   });
 
   const [passwordLoading, setPasswordLoading] = useState(false);
+
   const [passwordMessage, setPasswordMessage] = useState({
     type: "",
     text: ""
@@ -114,12 +120,19 @@ function Profile() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
   // Sync profile form with logged-in user
   useEffect(() => {
     setProfileData({
       name: user?.name || "",
-      email: user?.email || ""
+      email: user?.email || "",
+      bio: user?.bio || ""
     });
   }, [user]);
 
@@ -136,6 +149,84 @@ function Profile() {
       type: "",
       text: ""
     });
+  };
+
+  // Upload profile picture
+  const handleProfilePictureUpload = async (e) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setProfileMessage({
+        type: "error",
+        text: "Only JPG, PNG and WEBP images are allowed."
+      });
+
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setProfileMessage({
+        type: "error",
+        text: "Image size must not exceed 2 MB."
+      });
+
+      e.target.value = "";
+      return;
+    }
+    const localPreview = URL.createObjectURL(file);
+      setPreviewUrl(localPreview);
+    try {
+      setPictureLoading(true);
+
+      setProfileMessage({
+        type: "",
+        text: ""
+      });
+
+      const formData = new FormData();
+      formData.append("profilePicture", file);
+
+      const response = await api.patch(
+        "/auth/profile-picture",
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data"
+          }
+        }
+      );
+
+      setUser(response.data.user);
+      setPreviewUrl("");
+
+      setProfileMessage({
+        type: "success",
+        text:
+          response.data.message ||
+          "Profile picture updated successfully."
+      });
+      
+
+    } catch (error) {
+      setProfileMessage({
+        type: "error",
+        text:
+          error.response?.data?.message ||
+          "Unable to upload profile picture. Please try again."
+      });
+    } finally {
+      setPictureLoading(false);
+      e.target.value = "";
+    }
   };
 
   // Password input handler
@@ -164,6 +255,7 @@ function Profile() {
 
     const cleanName = profileData.name.trim();
     const cleanEmail = profileData.email.trim().toLowerCase();
+    const cleanBio = profileData.bio.trim();
 
     if (!cleanName || !cleanEmail) {
       setProfileMessage({
@@ -177,6 +269,14 @@ function Profile() {
       setProfileMessage({
         type: "error",
         text: "Name cannot exceed 100 characters."
+      });
+      return;
+    }
+
+    if (cleanBio.length > 500) {
+      setProfileMessage({
+        type: "error",
+        text: "Bio cannot exceed 500 characters."
       });
       return;
     }
@@ -196,14 +296,17 @@ function Profile() {
 
       const response = await api.patch("/auth/me", {
         name: cleanName,
-        email: cleanEmail
+        email: cleanEmail,
+        bio: cleanBio
       });
 
       setUser(response.data.user);
 
       setProfileMessage({
         type: "success",
-        text: response.data.message || "Profile updated successfully."
+        text:
+          response.data.message ||
+          "Profile updated successfully."
       });
 
     } catch (error) {
@@ -285,7 +388,9 @@ function Profile() {
 
       setPasswordMessage({
         type: "success",
-        text: response.data.message || "Password changed successfully."
+        text:
+          response.data.message ||
+          "Password changed successfully."
       });
 
     } catch (error) {
@@ -315,6 +420,7 @@ function Profile() {
         <h1 className="text-2xl font-bold tracking-tight text-slate-800">
           My Profile
         </h1>
+
         <p className="mt-1 text-sm text-slate-500">
           Manage your personal information and account security.
         </p>
@@ -329,8 +435,55 @@ function Profile() {
           <div className="-mt-11 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 
             <div className="flex items-end gap-4">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-blue-100 text-3xl font-bold text-blue-700 shadow-sm">
-                {getInitial()}
+
+              {/* Profile Picture */}
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-blue-100 text-3xl font-bold text-blue-700 shadow-sm">
+                  {previewUrl || user?.profilePicture ? (
+                    <img
+                      src={previewUrl || user.profilePicture}
+                      alt="Profile preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    getInitial()
+                  )}
+                </div>
+
+                <label
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                    pictureLoading
+                      ? "cursor-not-allowed text-slate-400"
+                      : "cursor-pointer text-blue-600 hover:text-blue-700"
+                  }`}
+                >
+                  {pictureLoading ? (
+                    <>
+                      <LoaderCircle
+                        size={14}
+                        className="animate-spin"
+                      />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Camera size={14} />
+                      Change Photo
+                    </>
+                  )}
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleProfilePictureUpload}
+                    disabled={pictureLoading}
+                  />
+                </label>
+
+                <span className="text-center text-[11px] text-slate-400">
+                  JPG, PNG or WEBP · Max 2 MB
+                </span>
               </div>
 
               <div className="pb-1">
@@ -341,7 +494,14 @@ function Profile() {
                 <p className="mt-1 text-sm text-slate-500">
                   {user?.email}
                 </p>
+
+                {user?.bio && (
+                  <p className="mt-2 max-w-md text-sm text-slate-500">
+                    {user.bio}
+                  </p>
+                )}
               </div>
+
             </div>
 
             <span className="mb-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold capitalize text-blue-700">
@@ -365,8 +525,9 @@ function Profile() {
             <h2 className="text-lg font-semibold text-slate-800">
               Personal Information
             </h2>
+
             <p className="text-sm text-slate-500">
-              Update your name and email address.
+              Update your name, email address and bio.
             </p>
           </div>
         </div>
@@ -375,6 +536,7 @@ function Profile() {
 
           <FeedbackMessage message={profileMessage} />
 
+          {/* Full Name */}
           <div>
             <label
               htmlFor="name"
@@ -403,6 +565,7 @@ function Profile() {
             </div>
           </div>
 
+          {/* Email Address */}
           <div>
             <label
               htmlFor="email"
@@ -430,6 +593,32 @@ function Profile() {
             </div>
           </div>
 
+          {/* Bio */}
+          <div>
+            <label
+              htmlFor="bio"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              About Me
+            </label>
+
+            <textarea
+              id="bio"
+              name="bio"
+              value={profileData.bio}
+              onChange={handleProfileChange}
+              maxLength={500}
+              rows={4}
+              placeholder="Write a short introduction about yourself..."
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+
+            <p className="mt-1 text-right text-xs text-slate-400">
+              {profileData.bio.length}/500 characters
+            </p>
+          </div>
+
+          {/* Save Profile */}
           <div className="flex justify-end border-t border-slate-100 pt-5">
             <button
               type="submit"
@@ -465,6 +654,7 @@ function Profile() {
             <h2 className="text-lg font-semibold text-slate-800">
               Change Password
             </h2>
+
             <p className="text-sm text-slate-500">
               Keep your TaskFlow account secure.
             </p>
@@ -480,7 +670,9 @@ function Profile() {
             name="currentPassword"
             value={passwordData.currentPassword}
             visible={showCurrentPassword}
-            onToggle={() => setShowCurrentPassword((previous) => !previous)}
+            onToggle={() =>
+              setShowCurrentPassword((previous) => !previous)
+            }
             onChange={handlePasswordChange}
             placeholder="Enter current password"
           />
@@ -490,7 +682,9 @@ function Profile() {
             name="newPassword"
             value={passwordData.newPassword}
             visible={showNewPassword}
-            onToggle={() => setShowNewPassword((previous) => !previous)}
+            onToggle={() =>
+              setShowNewPassword((previous) => !previous)
+            }
             onChange={handlePasswordChange}
             placeholder="Enter new password"
           />
@@ -504,7 +698,9 @@ function Profile() {
             name="confirmPassword"
             value={passwordData.confirmPassword}
             visible={showConfirmPassword}
-            onToggle={() => setShowConfirmPassword((previous) => !previous)}
+            onToggle={() =>
+              setShowConfirmPassword((previous) => !previous)
+            }
             onChange={handlePasswordChange}
             placeholder="Confirm new password"
           />

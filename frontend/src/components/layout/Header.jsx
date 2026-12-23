@@ -6,8 +6,7 @@ import {
   LogOut,
   Bell,
   CheckCheck,
-  X,
-  UserCircle
+  X
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
@@ -37,21 +36,19 @@ function Header({ onOpenSidebar }) {
 
       const result = notificationResponse.data;
 
-      setNotifications(
+      const notificationList =
         result.notifications ||
-        (Array.isArray(result.data) ? result.data : []) ||
-        []
-      );
+        (Array.isArray(result.data) ? result.data : []);
 
-      const unreadFromList = (
-        notificationResponse.data.notifications ||
-        notificationResponse.data.data ||
-        []
-        ).filter((item) => !item.isRead).length;
+      setNotifications(notificationList);
 
-        setUnreadCount(
+      const unreadFromList = notificationList.filter(
+        (item) => !item.isRead
+      ).length;
+
+      setUnreadCount(
         countResponse.data.unreadCount ?? unreadFromList
-        );
+      );
     } catch (error) {
       console.error("Notification fetch failed:", error);
     }
@@ -116,6 +113,7 @@ function Header({ onOpenSidebar }) {
     }
   };
 
+  // Get user initial
   const getInitial = () => {
     const name = user?.name || user?.email || "User";
     return name.charAt(0).toUpperCase();
@@ -126,7 +124,6 @@ function Header({ onOpenSidebar }) {
 
       {/* Left Section */}
       <div className="flex items-center gap-3">
-
         <button
           onClick={onOpenSidebar}
           className="rounded-xl p-2 text-slate-600 transition hover:bg-slate-100 lg:hidden"
@@ -136,14 +133,14 @@ function Header({ onOpenSidebar }) {
         </button>
 
         <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-800">
-                TaskFlow
-            </h1>
+          <h1 className="text-lg font-bold tracking-tight text-slate-800">
+            TaskFlow
+          </h1>
+
           <p className="hidden text-xs text-slate-500 sm:block">
             Workspace / Manage your work
           </p>
         </div>
-
       </div>
 
       {/* Right Section */}
@@ -151,7 +148,6 @@ function Header({ onOpenSidebar }) {
 
         {/* Notification Bell */}
         <div className="relative">
-
           <button
             onClick={() => {
               const nextState = !isNotificationOpen;
@@ -168,9 +164,9 @@ function Header({ onOpenSidebar }) {
             <Bell size={21} />
 
             {unreadCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+              <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm">
                 {unreadCount > 99 ? "99+" : unreadCount}
-            </span>
+              </span>
             )}
           </button>
 
@@ -179,18 +175,17 @@ function Header({ onOpenSidebar }) {
             <div className="absolute right-0 z-50 mt-3 w-[320px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:w-[380px]">
 
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
-
                 <div>
                   <h3 className="font-semibold text-slate-800">
                     Notifications
                   </h3>
+
                   <p className="text-xs text-slate-500">
                     {unreadCount} unread notifications
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-
                   {unreadCount > 0 && (
                     <button
                       onClick={handleMarkAllAsRead}
@@ -208,21 +203,21 @@ function Header({ onOpenSidebar }) {
                   >
                     <X size={17} />
                   </button>
-
                 </div>
               </div>
 
               <div className="max-h-[380px] overflow-y-auto">
-
                 {notifications.length === 0 ? (
                   <div className="px-4 py-12 text-center">
                     <Bell
                       size={30}
                       className="mx-auto mb-3 text-slate-300"
                     />
+
                     <p className="text-sm font-medium text-slate-600">
                       You're all caught up!
                     </p>
+
                     <p className="mt-1 text-xs text-slate-400">
                       No notifications yet.
                     </p>
@@ -237,7 +232,6 @@ function Header({ onOpenSidebar }) {
                       }`}
                     >
                       <div className="flex gap-3">
-
                         <span
                           className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
                             notification.isRead
@@ -257,20 +251,19 @@ function Header({ onOpenSidebar }) {
 
                           <p className="mt-2 text-xs text-slate-400">
                             {notification.createdAt
-                              ? new Date(notification.createdAt).toLocaleString()
+                              ? new Date(
+                                  notification.createdAt
+                                ).toLocaleString()
                               : ""}
                           </p>
                         </div>
-
                       </div>
                     </button>
                   ))
                 )}
-
               </div>
             </div>
           )}
-
         </div>
 
         {/* User Profile */}
@@ -284,8 +277,17 @@ function Header({ onOpenSidebar }) {
           aria-label="Go to my profile"
           className="flex items-center gap-2 rounded-xl p-1.5 text-left transition hover:bg-slate-100 sm:gap-3 sm:border-l sm:border-slate-200 sm:pl-4"
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-            {getInitial()}
+          {/* Profile Picture */}
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-blue-100 text-sm font-bold text-blue-700">
+            {user?.profilePicture ? (
+              <img
+                src={user.profilePicture}
+                alt="Profile"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              getInitial()
+            )}
           </div>
 
           <div className="hidden min-w-0 sm:block">
@@ -298,7 +300,6 @@ function Header({ onOpenSidebar }) {
             </p>
           </div>
         </button>
-
 
         {/* Logout */}
         <button

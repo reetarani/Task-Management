@@ -4,59 +4,67 @@ import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
   ListTodo,
-  CheckCircle,
   Clock,
   Settings,
   Trash2,
   X,
   Users,
-  UserCircle,
+  UserCircle
 } from "lucide-react";
+
+import { useAuth } from "../../context/AuthContext";
 
 const menuItems = [
   {
     name: "Dashboard",
     path: "/dashboard",
-    icon: LayoutDashboard,
+    icon: LayoutDashboard
   },
   {
     name: "All Tasks",
     path: "/tasks",
-    icon: ListTodo,
+    icon: ListTodo
   },
   {
     name: "Trash",
     path: "/trash",
-    icon: Trash2,
+    icon: Trash2
   },
   {
     name: "Pending",
     path: "/tasks/pending",
-    icon: Clock,
+    icon: Clock
   },
   {
     name: "Task Board",
     path: "/kanban",
-    icon: LayoutDashboard,
+    icon: LayoutDashboard
   },
   {
     name: "Teams",
     path: "/teams",
-    icon: Users,
+    icon: Users
   },
   {
     name: "My Profile",
     path: "/profile",
-    icon: UserCircle,
+    icon: UserCircle
   },
   {
     name: "Settings",
     path: "/settings",
-    icon: Settings,
-  },
+    icon: Settings
+  }
 ];
 
 function Sidebar({ isOpen, onClose }) {
+  const { user } = useAuth();
+
+  const getInitial = () => {
+    const name = user?.name || user?.email || "User";
+    return name.charAt(0).toUpperCase();
+  };
+
   return (
     <>
       {/* Mobile Overlay */}
@@ -90,6 +98,34 @@ function Sidebar({ isOpen, onClose }) {
           </button>
         </div>
 
+        {/* User Profile */}
+        <div className="border-b border-slate-700 px-5 py-5">
+          <div className="flex items-center gap-3">
+
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-600 bg-blue-600 text-sm font-bold text-white">
+              {user?.profilePicture ? (
+                <img
+                  src={user.profilePicture}
+                  alt="Profile"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                getInitial()
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">
+                {user?.name || user?.email || "My Account"}
+              </p>
+
+              <p className="mt-0.5 text-xs capitalize text-slate-400">
+                {user?.role || "User"}
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Navigation */}
         <nav className="flex-1 space-y-2 p-4">
           {menuItems.map((item) => {
@@ -116,6 +152,7 @@ function Sidebar({ isOpen, onClose }) {
             );
           })}
         </nav>
+
       </aside>
     </>
   );
