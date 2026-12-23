@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Users, CheckCircle2, Clock3, AlertCircle } from "lucide-react";
 import { getTeamDashboard } from "../services/teamService";
+import UserAvatar from "../components/UserAvatar";
 
 import {
   ResponsiveContainer,
@@ -394,13 +395,24 @@ const TeamDashboard = () => {
                       className="border-t border-slate-100 transition hover:bg-slate-50"
                     >
                       <td className="px-5 py-4">
-                        <p className="text-sm font-semibold text-slate-800">
-                          {member.name || "Unknown"}
-                        </p>
-
-                        <p className="mt-1 text-xs text-slate-500">
-                          {member.email || ""}
-                        </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <UserAvatar
+                            user={{
+                              name: member.name || "Unknown",
+                              email: member.email || "",
+                              profilePicture: member.profilePicture || "",
+                            }}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {member.name || "Unknown"}
+                            </p>
+                            <p className="mt-1 truncate text-xs text-slate-500">
+                              {member.email || ""}
+                            </p>
+                          </div>
+                        </div>
                       </td>
 
                       <td className="px-5 py-4 text-sm font-medium text-slate-700">

@@ -9,7 +9,6 @@ const getTeamDashboard = async (req, res) => {
   try {
     const { id: teamId } = req.params;
 
-    // 1. Validate team ID
     if (!mongoose.Types.ObjectId.isValid(teamId)) {
       return res.status(400).json({
         success: false,
@@ -17,7 +16,6 @@ const getTeamDashboard = async (req, res) => {
       });
     }
 
-    // 2. Check whether team exists and is active
     const team = await Team.findOne({
       _id: teamId,
       isActive: true,
@@ -30,7 +28,6 @@ const getTeamDashboard = async (req, res) => {
       });
     }
 
-    // 3. Verify active team membership
     const membership = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -44,7 +41,6 @@ const getTeamDashboard = async (req, res) => {
       });
     }
 
-    // 4. Fetch active team tasks
     const tasks = await Task.find({
       team: teamId,
       isDeleted: false,
@@ -52,7 +48,6 @@ const getTeamDashboard = async (req, res) => {
       .select("status priority dueDate assignedTo")
       .lean();
 
-    // 5. Calculate summary counts
     const totalTasks = tasks.length;
 
     const completedTasks = tasks.filter(
@@ -78,26 +73,25 @@ const getTeamDashboard = async (req, res) => {
         task.status !== "completed"
     ).length;
 
-    // 6. Calculate completion percentage
     const completionRate =
       totalTasks === 0
         ? 0
         : Math.round((completedTasks / totalTasks) * 100);
 
-    // 7. Priority breakdown
     const priorityBreakdown = {
-        high: tasks.filter((task) => task.priority === "high").length,
-        medium: tasks.filter((task) => task.priority === "medium").length,
-        low: tasks.filter((task) => task.priority === "low").length,
-      };
-      // 8. Fetch active team members
-      const teamMembers = await TeamMember.find({
-        team: teamId,
-        status: "active",
-      })
-      .populate("user", "name email")
+      high: tasks.filter((task) => task.priority === "high").length,
+      medium: tasks.filter((task) => task.priority === "medium").length,
+      low: tasks.filter((task) => task.priority === "low").length,
+    };
+
+    // Include profilePicture in populated team member data
+    const teamMembers = await TeamMember.find({
+      team: teamId,
+      status: "active",
+    })
+      .populate("user", "name email profilePicture")
       .lean();
-      // 9. Calculate individual member performance
+
     const teamPerformance = teamMembers
       .filter((member) => member.user)
       .map((member) => {
@@ -115,7 +109,7 @@ const getTeamDashboard = async (req, res) => {
 
         const pending = assignedTasks - completed;
 
-        const completionRate =
+        const memberCompletionRate =
           assignedTasks === 0
             ? 0
             : Math.round((completed / assignedTasks) * 100);
@@ -124,13 +118,14 @@ const getTeamDashboard = async (req, res) => {
           userId: member.user._id,
           name: member.user.name,
           email: member.user.email,
+          profilePicture: member.user.profilePicture || "",
           assignedTasks,
           completedTasks: completed,
           pendingTasks: pending,
-          completionRate,
+          completionRate: memberCompletionRate,
         };
       });
-    // 10. Return dashboard data
+
     return res.status(200).json({
       success: true,
       team: {
@@ -159,12 +154,11 @@ const getTeamDashboard = async (req, res) => {
   }
 };
 
-// Get combined personal + assigned team tasks for the logged-in user
+// Get combined personal + assigned team tasks
 const getDashboardOverview = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    // 1. Find all active team memberships for this user
     const memberships = await TeamMember.find({
       user: userId,
       status: "active",
@@ -176,7 +170,6 @@ const getDashboardOverview = async (req, res) => {
       (membership) => membership.team
     );
 
-    // 2. Keep only teams that are currently active
     const activeTeams = membershipTeamIds.length
       ? await Team.find({
           _id: { $in: membershipTeamIds },
@@ -188,15 +181,14 @@ const getDashboardOverview = async (req, res) => {
 
     const activeTeamIds = activeTeams.map((team) => team._id);
 
-    // 3. Fetch personal tasks and team tasks assigned to this user
     const [personalTasks, teamTasks] = await Promise.all([
       Task.find({
         user: userId,
         team: null,
         isDeleted: false,
       })
-        .populate("createdBy", "name email")
-        .populate("assignedTo", "name email")
+        .populate("createdBy", "name email profilePicture")
+        .populate("assignedTo", "name email profilePicture")
         .sort({ createdAt: -1 })
         .lean(),
 
@@ -206,15 +198,14 @@ const getDashboardOverview = async (req, res) => {
             assignedTo: userId,
             isDeleted: false,
           })
-            .populate("createdBy", "name email")
-            .populate("assignedTo", "name email")
+            .populate("createdBy", "name email profilePicture")
+            .populate("assignedTo", "name email profilePicture")
             .populate("team", "name")
             .sort({ createdAt: -1 })
             .lean()
         : [],
     ]);
 
-    // 4. Combine and deduplicate tasks by MongoDB ID
     const taskMap = new Map();
 
     personalTasks.forEach((task) => {
@@ -233,7 +224,6 @@ const getDashboardOverview = async (req, res) => {
 
     const tasks = Array.from(taskMap.values());
 
-    // 5. Calculate task summary
     const totalTasks = tasks.length;
 
     const completedTasks = tasks.filter(
@@ -264,14 +254,12 @@ const getDashboardOverview = async (req, res) => {
         ? 0
         : Math.round((completedTasks / totalTasks) * 100);
 
-    // 6. Calculate priority breakdown
     const priorityBreakdown = {
       high: tasks.filter((task) => task.priority === "high").length,
       medium: tasks.filter((task) => task.priority === "medium").length,
       low: tasks.filter((task) => task.priority === "low").length,
     };
 
-    // 7. Identify today's and upcoming tasks
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
@@ -293,7 +281,6 @@ const getDashboardOverview = async (req, res) => {
         task.status !== "completed"
     );
 
-    // 8. Return dashboard overview
     return res.status(200).json({
       success: true,
       summary: {
