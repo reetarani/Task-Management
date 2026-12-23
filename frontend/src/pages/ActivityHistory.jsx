@@ -5,6 +5,7 @@ import {
   getTeamActivity,
 } from "../services/activityService";
 import { getMyTeams } from "../services/teamService";
+import UserAvatar from "../components/UserAvatar";
 
 // Activity badge configuration
 const actionConfig = {
@@ -591,9 +592,11 @@ const ActivityHistory = () => {
                 >
 
                   {/* Actor Avatar */}
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-100 to-violet-200 text-indigo-700 flex items-center justify-center shrink-0 font-bold text-lg shadow-sm">
-                    {actorName.charAt(0).toUpperCase()}
-                  </div>
+                  <UserAvatar
+                    user={activity.actor || { name: actorName }}
+                    size="lg"
+                    className="shadow-sm"
+                  />
 
                   {/* Activity Content */}
                   <div className="flex-1 min-w-0">

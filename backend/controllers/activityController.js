@@ -4,12 +4,14 @@ const Activity = require("../models/Activity");
 const TeamMember = require("../models/TeamMember");
 const User = require("../models/User");
 
+// Reusable actor fields for activity responses
+const ACTOR_FIELDS = "name email profilePicture";
+
 // Get activity history for a task
 const getTaskActivity = async (req, res) => {
   try {
     const { id: teamId, taskId } = req.params;
 
-    // Validate IDs
     if (
       !mongoose.isValidObjectId(teamId) ||
       !mongoose.isValidObjectId(taskId)
@@ -20,7 +22,7 @@ const getTaskActivity = async (req, res) => {
       });
     }
 
-    // Verify that the user is an active team member
+    // Verify active team membership
     const membership = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -34,12 +36,11 @@ const getTaskActivity = async (req, res) => {
       });
     }
 
-    // Fetch activity history
     const activities = await Activity.find({
       team: teamId,
       task: taskId,
     })
-      .populate("actor", "name email")
+      .populate("actor", ACTOR_FIELDS)
       .sort({ createdAt: -1 })
       .limit(50);
 
@@ -57,8 +58,8 @@ const getTaskActivity = async (req, res) => {
     });
   }
 };
-// Get personal activity history
 
+// Get personal activity history
 const getPersonalActivity = async (req, res) => {
   try {
     const {
@@ -68,7 +69,6 @@ const getPersonalActivity = async (req, res) => {
       limit = 10,
     } = req.query;
 
-    // 1. Validate action filter
     const allowedActions = [
       "task_created",
       "task_updated",
@@ -87,7 +87,7 @@ const getPersonalActivity = async (req, res) => {
       });
     }
 
-    // 2. Validate pagination
+    // Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
@@ -104,7 +104,7 @@ const getPersonalActivity = async (req, res) => {
       });
     }
 
-    // 3. Build activity filter
+    // Build activity filter
     const filter = {
       actor: req.user.id,
       scope: "personal",
@@ -114,7 +114,7 @@ const getPersonalActivity = async (req, res) => {
       filter.action = action;
     }
 
-    // 4. Search by task title
+    // Search by task title
     if (search !== undefined) {
       if (typeof search !== "string" || !search.trim()) {
         return res.status(400).json({
@@ -134,13 +134,11 @@ const getPersonalActivity = async (req, res) => {
       };
     }
 
-    // 5. Pagination
     const skip = (pageNumber - 1) * limitNumber;
 
-    // 6. Fetch activities and total count
     const [activities, totalActivities] = await Promise.all([
       Activity.find(filter)
-        .populate("actor", "name email")
+        .populate("actor", ACTOR_FIELDS)
         .populate("task", "title")
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -149,7 +147,6 @@ const getPersonalActivity = async (req, res) => {
       Activity.countDocuments(filter),
     ]);
 
-    // 7. Return response
     return res.status(200).json({
       success: true,
       currentPage: pageNumber,
@@ -159,7 +156,6 @@ const getPersonalActivity = async (req, res) => {
       count: activities.length,
       activities,
     });
-
   } catch (error) {
     console.error("Get personal activity error:", error);
 
@@ -181,7 +177,7 @@ const getTeamActivity = async (req, res) => {
       limit = 10,
     } = req.query;
 
-    // 1. Validate team ID
+    // Validate team ID
     if (!mongoose.isValidObjectId(teamId)) {
       return res.status(400).json({
         success: false,
@@ -189,7 +185,7 @@ const getTeamActivity = async (req, res) => {
       });
     }
 
-    // 2. Verify active team membership
+    // Verify active team membership
     const membership = await TeamMember.findOne({
       team: teamId,
       user: req.user.id,
@@ -203,7 +199,7 @@ const getTeamActivity = async (req, res) => {
       });
     }
 
-    // 3. Validate action
+    // Validate action
     const allowedActions = [
       "task_created",
       "task_updated",
@@ -222,7 +218,7 @@ const getTeamActivity = async (req, res) => {
       });
     }
 
-    // 4. Validate pagination
+    // Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
@@ -239,7 +235,7 @@ const getTeamActivity = async (req, res) => {
       });
     }
 
-    // 5. Build team activity filter
+    // Build team activity filter
     const filter = {
       team: teamId,
       scope: "team",
@@ -249,7 +245,7 @@ const getTeamActivity = async (req, res) => {
       filter.action = action;
     }
 
-    // 6. Search by task title
+    // Search by task title
     if (search !== undefined) {
       if (typeof search !== "string" || !search.trim()) {
         return res.status(400).json({
@@ -269,13 +265,11 @@ const getTeamActivity = async (req, res) => {
       };
     }
 
-    // 7. Pagination
     const skip = (pageNumber - 1) * limitNumber;
 
-    // 8. Fetch activities and count
     const [activities, totalActivities] = await Promise.all([
       Activity.find(filter)
-        .populate("actor", "name email")
+        .populate("actor", ACTOR_FIELDS)
         .populate("task", "title")
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -283,7 +277,8 @@ const getTeamActivity = async (req, res) => {
 
       Activity.countDocuments(filter),
     ]);
-    // 9. Collect previous and new assignee IDs
+
+    // Collect previous and new assignee IDs
     const assigneeIds = [
       ...new Set(
         activities.flatMap((activity) => {
@@ -297,19 +292,18 @@ const getTeamActivity = async (req, res) => {
       ),
     ];
 
-    // 10. Fetch assignee names
+    // Fetch assignee names
     const users = assigneeIds.length
       ? await User.find({
           _id: { $in: assigneeIds },
         }).select("name")
       : [];
 
-    // Create ID-to-name lookup
     const userNameMap = new Map(
       users.map((user) => [String(user._id), user.name])
     );
 
-    // 11. Add assignee names to activity response
+    // Enrich activity response with assignee names
     const enrichedActivities = activities.map((activity) => {
       const activityData = activity.toObject();
       const assignedTo = activityData.details?.assignedTo;
@@ -328,7 +322,6 @@ const getTeamActivity = async (req, res) => {
       return activityData;
     });
 
-    // 12. Return response
     return res.status(200).json({
       success: true,
       currentPage: pageNumber,
@@ -338,7 +331,6 @@ const getTeamActivity = async (req, res) => {
       count: activities.length,
       activities: enrichedActivities,
     });
-
   } catch (error) {
     console.error("Get team activity error:", error);
 
@@ -348,7 +340,6 @@ const getTeamActivity = async (req, res) => {
     });
   }
 };
-
 
 module.exports = {
   getTaskActivity,
