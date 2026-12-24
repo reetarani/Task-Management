@@ -6,11 +6,13 @@ const cookieParser = require("cookie-parser");
 const authRoutes = require("./routes/authRoutes");
 const taskRoutes = require("./routes/taskRoutes");
 const teamRoutes = require("./routes/teamRoutes");
+const projectRoutes = require("./routes/projectRoutes");
 const teamTaskRoutes = require("./routes/teamTaskRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const userSettingsRoutes = require("./routes/userSettingsRoutes");
+
 
 const app = express();
 // Security middleware
@@ -45,6 +47,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
 // Team routes
 app.use("/api/teams", teamRoutes);
+app.use("/api/projects", projectRoutes);
 app.use("/api/teams", teamTaskRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/activities", activityRoutes);
