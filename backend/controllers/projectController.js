@@ -333,8 +333,250 @@ const getProjectById = async (req, res) => {
   }
 };
 
+const updateProject = async (req, res) => {
+  try {
+    const { teamId, projectId } = req.params;
+
+    const {
+      name,
+      description,
+      manager,
+      members,
+      status,
+      startDate,
+      dueDate,
+    } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(projectId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or project ID",
+      });
+    }
+
+    // Verify active team membership
+    const membership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      status: "active",
+    });
+
+    if (!membership) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not an active team member",
+      });
+    }
+
+    const project = await Project.findOne({
+      _id: projectId,
+      team: teamId,
+      isArchived: false,
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
+
+    const isTeamAdmin = ["owner", "admin"].includes(membership.role);
+    const isProjectManager =
+      project.manager &&
+      String(project.manager) === String(req.user.id);
+
+    if (!isTeamAdmin && !isProjectManager) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to update this project",
+      });
+    }
+
+    const updates = {};
+
+    if (name !== undefined) {
+      if (
+        typeof name !== "string" ||
+        name.trim().length < 2 ||
+        name.trim().length > 100
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Project name must be between 2 and 100 characters",
+        });
+      }
+
+      updates.name = name.trim();
+    }
+
+    if (description !== undefined) {
+      if (
+        typeof description !== "string" ||
+        description.length > 1000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Description cannot exceed 1000 characters",
+        });
+      }
+
+      updates.description = description.trim();
+    }
+
+    if (status !== undefined) {
+      if (!["planning", "active", "on-hold", "completed"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid project status",
+        });
+      }
+
+      updates.status = status;
+    }
+
+    const nextStartDate =
+      startDate !== undefined
+        ? startDate ? new Date(startDate) : null
+        : project.startDate;
+
+    const nextDueDate =
+      dueDate !== undefined
+        ? dueDate ? new Date(dueDate) : null
+        : project.dueDate;
+
+    if (
+      (nextStartDate && Number.isNaN(new Date(nextStartDate).getTime())) ||
+      (nextDueDate && Number.isNaN(new Date(nextDueDate).getTime()))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid project date",
+      });
+    }
+
+    if (nextStartDate && nextDueDate && nextDueDate < nextStartDate) {
+      return res.status(400).json({
+        success: false,
+        message: "Due date cannot be before start date",
+      });
+    }
+
+    if (startDate !== undefined) {
+      updates.startDate = nextStartDate;
+    }
+
+    if (dueDate !== undefined) {
+      updates.dueDate = nextDueDate;
+    }
+
+    // Validate new manager
+    if (manager !== undefined) {
+      if (manager === null || manager === "") {
+        updates.manager = null;
+      } else {
+        if (!mongoose.isValidObjectId(manager)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid manager ID",
+          });
+        }
+
+        const managerMembership = await TeamMember.findOne({
+          team: teamId,
+          user: manager,
+          status: "active",
+        });
+
+        if (!managerMembership) {
+          return res.status(400).json({
+            success: false,
+            message: "Project manager must be an active team member",
+          });
+        }
+
+        updates.manager = manager;
+      }
+    }
+
+    // Validate project members
+    if (members !== undefined) {
+      if (!Array.isArray(members)) {
+        return res.status(400).json({
+          success: false,
+          message: "Members must be an array",
+        });
+      }
+
+      const uniqueMembers = [
+        ...new Set(members.map((id) => String(id))),
+      ];
+
+      if (uniqueMembers.some((id) => !mongoose.isValidObjectId(id))) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid project member ID",
+        });
+      }
+
+      const selectedIds = [
+        ...new Set([
+          String(project.owner),
+          ...uniqueMembers,
+          ...(updates.manager
+            ? [String(updates.manager)]
+            : project.manager
+              ? [String(project.manager)]
+              : []),
+        ]),
+      ];
+
+      const activeMembers = await TeamMember.find({
+        team: teamId,
+        user: { $in: selectedIds },
+        status: "active",
+      }).select("user");
+
+      if (activeMembers.length !== selectedIds.length) {
+        return res.status(400).json({
+          success: false,
+          message: "All project members must be active team members",
+        });
+      }
+
+      updates.members = selectedIds;
+    }
+
+    Object.assign(project, updates);
+    await project.save();
+
+    const updatedProject = await Project.findById(project._id)
+      .populate("team", "name")
+      .populate("owner", "name email profilePicture")
+      .populate("manager", "name email profilePicture")
+      .populate("members", "name email profilePicture");
+
+    return res.status(200).json({
+      success: true,
+      message: "Project updated successfully",
+      project: updatedProject,
+    });
+  } catch (error) {
+    console.error("Update project error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update project",
+    });
+  }
+};
+
 module.exports = {
   createProject,
   getTeamProjects,
   getProjectById,
+  updateProject,
 };
