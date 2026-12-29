@@ -704,6 +704,63 @@ const restoreProject = async (req, res) => {
   }
 };
 
+ // ==================================
+// Get Archived Projects
+// ==================================
+
+const getArchivedProjects = async (req, res) => {
+  try {
+    const { teamId } = req.params;
+
+    // Validate team ID
+    if (!mongoose.isValidObjectId(teamId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team ID",
+      });
+    }
+
+    // Verify active team membership
+    const membership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      status: "active",
+    });
+
+    // Only owners and admins can view archived projects
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can view archived projects",
+      });
+    }
+
+    // Find archived projects
+    const projects = await Project.find({
+      team: teamId,
+      isArchived: true,
+    })
+      .populate("owner", "name email profilePicture")
+      .populate("manager", "name email profilePicture")
+      .populate("members", "name email profilePicture")
+      .sort({ updatedAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: projects.length,
+      projects,
+    });
+
+  } catch (error) {
+    console.error("Get archived projects error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve archived projects",
+    });
+  }
+};
+
 module.exports = {
   createProject,
   getTeamProjects,
@@ -711,4 +768,5 @@ module.exports = {
   updateProject,
   archiveProject,
   restoreProject,
+  getArchivedProjects,
 };
