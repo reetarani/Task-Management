@@ -574,9 +574,141 @@ const updateProject = async (req, res) => {
   }
 };
 
+const archiveProject = async (req, res) => {
+  try {
+    const { teamId, projectId } = req.params;
+
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(projectId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or project ID",
+      });
+    }
+
+    // Verify active team membership
+    const membership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      status: "active",
+    });
+
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can archive projects",
+      });
+    }
+
+    // Find active project
+    const project = await Project.findOne({
+      _id: projectId,
+      team: teamId,
+      isArchived: false,
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Active project not found",
+      });
+    }
+
+    // Archive project
+    project.isArchived = true;
+    await project.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Project archived successfully",
+      projectId: project._id,
+    });
+
+  } catch (error) {
+    console.error("Archive project error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to archive project",
+    });
+  }
+};
+
+// ==================================
+// Restore Project
+// ==================================
+
+const restoreProject = async (req, res) => {
+  try {
+    const { teamId, projectId } = req.params;
+
+    // Validate IDs
+    if (
+      !mongoose.isValidObjectId(teamId) ||
+      !mongoose.isValidObjectId(projectId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid team or project ID",
+      });
+    }
+
+    // Verify active team membership
+    const membership = await TeamMember.findOne({
+      team: teamId,
+      user: req.user.id,
+      status: "active",
+    });
+
+    // Only team owners and admins can restore projects
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only team owners and admins can restore projects",
+      });
+    }
+
+    // Find archived project
+    const project = await Project.findOne({
+      _id: projectId,
+      team: teamId,
+      isArchived: true,
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Archived project not found",
+      });
+    }
+
+    // Restore project
+    project.isArchived = false;
+    await project.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Project restored successfully",
+      projectId: project._id,
+    });
+
+  } catch (error) {
+    console.error("Restore project error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to restore project",
+    });
+  }
+};
+
 module.exports = {
   createProject,
   getTeamProjects,
   getProjectById,
   updateProject,
+  archiveProject,
+  restoreProject,
 };
